@@ -555,6 +555,8 @@ superficie.addEventListener('pointermove', (e) => {
         if (estado.vista === 'interior') {
             vistaInterior.girar(g.cx - gesto.cx, g.cy - gesto.cy);
             if (gesto.dist > 0 && g.dist > 0) vistaInterior.acercar(gesto.dist / g.dist);
+        } else if (gesto.dist > 0 && g.dist > 0) {
+            acercarPlano(g.dist / gesto.dist, g.cx, g.cy);
         }
         Object.assign(gesto, g);
         return;
@@ -576,10 +578,39 @@ superficie.addEventListener('pointerup', soltar);
 superficie.addEventListener('pointercancel', soltar);
 
 superficie.addEventListener('wheel', (e) => {
-    if (estado.vista !== 'interior') return;
     e.preventDefault();
-    vistaInterior.acercar(e.deltaY > 0 ? 1.08 : 1 / 1.08);
+    if (estado.vista === 'interior') vistaInterior.acercar(e.deltaY > 0 ? 1.08 : 1 / 1.08);
+    else acercarPlano(e.deltaY > 0 ? 1 / 1.12 : 1.12, e.clientX, e.clientY);
 }, { passive: false });
+
+/* ---------------------------------------------------- zoom (vista plana) */
+
+// La cruz se agranda con un transform CSS (no se re-dibuja nada): el punto
+// bajo el cursor queda fijo, y nunca se aleja más que el encuadre inicial.
+const zoomPlano = { z: 1, ox: 0, oy: 0, baseW: 0, baseH: 0 };
+
+function aplicarZoomPlano() {
+    const { z, baseW, baseH } = zoomPlano;
+    const maxX = ((z - 1) * baseW) / 2, maxY = ((z - 1) * baseH) / 2;
+    zoomPlano.ox = Math.max(-maxX, Math.min(maxX, zoomPlano.ox));
+    zoomPlano.oy = Math.max(-maxY, Math.min(maxY, zoomPlano.oy));
+    lienzo.style.transform = z === 1 ? '' : `translate(${zoomPlano.ox}px, ${zoomPlano.oy}px) scale(${z})`;
+}
+
+function acercarPlano(factor, clientX, clientY) {
+    const r = superficie.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const z = zoomPlano.z;
+    const z2 = Math.max(1, Math.min(8, z * factor));
+    if (z2 === z) return;
+    // Punto de la cruz bajo el cursor, relativo al centro, antes del zoom.
+    const lx = (clientX - cx - zoomPlano.ox) / z;
+    const ly = (clientY - cy - zoomPlano.oy) / z;
+    zoomPlano.z = z2;
+    zoomPlano.ox = clientX - cx - z2 * lx;
+    zoomPlano.oy = clientY - cy - z2 * ly;
+    aplicarZoomPlano();
+}
 
 /* -------------------------------------------------------------- vistas */
 
@@ -594,12 +625,16 @@ function ajustarLienzoPlano() {
     }
     lienzo.style.width = `${Math.max(0, w)}px`;
     lienzo.style.height = `${Math.max(0, h)}px`;
+    zoomPlano.baseW = Math.max(0, w);
+    zoomPlano.baseH = Math.max(0, h);
+    aplicarZoomPlano();
 }
 new ResizeObserver(ajustarLienzoPlano).observe(superficie);
 
+const TACTIL = ES_MOVIL || matchMedia('(pointer: coarse)').matches;
 const AYUDA_VISTA = {
-    plana: '',
-    interior: ES_MOVIL || matchMedia('(pointer: coarse)').matches
+    plana: TACTIL ? 'Dos dedos para acercar' : 'Rueda para acercar',
+    interior: TACTIL
         ? 'Un dedo dibuja · dos dedos miran alrededor y acercan'
         : 'Clic derecho y arrastrar para mirar alrededor · rueda para acercar'
 };
