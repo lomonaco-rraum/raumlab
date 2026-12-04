@@ -47,6 +47,31 @@
     padding-top: 0;
 }
 
+/* Excepción (pedido 2026-12-04): en Proyectos la columna izquierda tiene
+   demasiados controles para entrar en escritorio, así que sí desliza, con
+   la misma barra fina que el panel derecho. Solo escritorio: en celular la
+   página entera ya scrollea. */
+@media (min-width: 769px) {
+    #editor-layout #sidebar-left {
+        overflow-x: hidden;
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: var(--border-fine) transparent;
+    }
+    #editor-layout #sidebar-left::-webkit-scrollbar {
+        width: 3px;
+    }
+    #editor-layout #sidebar-left::-webkit-scrollbar-track {
+        background: transparent;
+    }
+    #editor-layout #sidebar-left::-webkit-scrollbar-thumb {
+        background: var(--border-fine);
+    }
+    #editor-layout #sidebar-left::-webkit-scrollbar-thumb:hover {
+        background: var(--text-color);
+    }
+}
+
 /* Panel derecho: si su contenido no entra, sí puede scrollear internamente
    (no hay pedido de que quede fijo del lado derecho) — con una barra fina y
    lineal en vez de la barra ancha por defecto del sistema. */
