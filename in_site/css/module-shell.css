@@ -8,7 +8,8 @@
 
 #viewer-layout,
 #editor-layout,
-#registro-layout {
+#registro-layout,
+#estereo-layout {
     display: flex;
     align-items: stretch;
     gap: 56px;
@@ -52,22 +53,27 @@
    la misma barra fina que el panel derecho. Solo escritorio: en celular la
    página entera ya scrollea. */
 @media (min-width: 769px) {
-    #editor-layout #sidebar-left {
+    #editor-layout #sidebar-left,
+    #estereo-layout #sidebar-left {
         overflow-x: hidden;
         overflow-y: auto;
         scrollbar-width: thin;
         scrollbar-color: var(--border-fine) transparent;
     }
-    #editor-layout #sidebar-left::-webkit-scrollbar {
+    #editor-layout #sidebar-left::-webkit-scrollbar,
+    #estereo-layout #sidebar-left::-webkit-scrollbar {
         width: 3px;
     }
-    #editor-layout #sidebar-left::-webkit-scrollbar-track {
+    #editor-layout #sidebar-left::-webkit-scrollbar-track,
+    #estereo-layout #sidebar-left::-webkit-scrollbar-track {
         background: transparent;
     }
-    #editor-layout #sidebar-left::-webkit-scrollbar-thumb {
+    #editor-layout #sidebar-left::-webkit-scrollbar-thumb,
+    #estereo-layout #sidebar-left::-webkit-scrollbar-thumb {
         background: var(--border-fine);
     }
-    #editor-layout #sidebar-left::-webkit-scrollbar-thumb:hover {
+    #editor-layout #sidebar-left::-webkit-scrollbar-thumb:hover,
+    #estereo-layout #sidebar-left::-webkit-scrollbar-thumb:hover {
         background: var(--text-color);
     }
 }
@@ -124,7 +130,8 @@
 @media (max-width: 768px) {
     #viewer-layout,
     #editor-layout,
-    #registro-layout {
+    #registro-layout,
+    #estereo-layout {
         position: static;
         flex-direction: column;
         height: auto;

@@ -1,0 +1,306 @@
+/* ==========================================================================
+   estereo_GRAF — estilos propios del módulo.
+   Layout de 3 columnas, botones y títulos de sección: compartidos con
+   in_SITE (module-shell.css / viewer.css). Acá solo lo que no existe allá.
+   Reglas de RaumLab: sin cajas salvo botones; una sola tipografía (Geist);
+   la jerarquía se marca con peso (fino = 100/300), nunca con opacidad.
+   ========================================================================== */
+
+/* ---------------------------------------------------------------- columnas */
+
+.eg-fila {
+    display: flex;
+    gap: 8px;
+}
+.eg-fila > * {
+    flex: 1;
+    min-width: 0;
+}
+.eg-fila-3 .viewer-btn {
+    padding-left: 4px;
+    padding-right: 4px;
+}
+
+.eg-espacio {
+    margin-top: 8px;
+}
+
+.eg-campo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 14px;
+    font-family: var(--font-geist);
+    color: var(--text-color);
+}
+.eg-campo-nombre {
+    margin-top: 0;
+    margin-bottom: 12px;
+}
+
+.eg-etiqueta {
+    flex: 0 0 56px;
+    font-size: 0.72rem;
+    font-weight: 100;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+
+.eg-valor {
+    flex: 0 0 auto;
+    min-width: 52px;
+    text-align: right;
+    font-size: 0.75rem;
+    font-weight: 300;
+}
+
+.eg-campo input[type="text"] {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border-fine);
+    font-family: var(--font-geist);
+    font-size: 0.85rem;
+    font-weight: 300;
+    color: var(--text-color);
+}
+.eg-campo input[type="text"]::placeholder {
+    color: var(--text-color);
+    font-weight: 100;
+}
+.eg-campo input[type="text"]:focus {
+    border-bottom-color: var(--text-color);
+}
+
+/* Color: la muestra misma es el control (sin caja alrededor). */
+.eg-campo input[type="color"] {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: 1;
+    height: 26px;
+    padding: 0;
+    border: 1px solid var(--border-fine);
+    border-radius: 4px;
+    cursor: pointer;
+}
+.eg-campo input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.eg-campo input[type="color"]::-webkit-color-swatch { border: none; border-radius: 3px; }
+.eg-campo input[type="color"]::-moz-color-swatch { border: none; border-radius: 3px; }
+
+/* Grosor: barra lineal fina, como el resto del sitio. */
+.eg-campo input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: 1;
+    min-width: 0;
+    height: 18px;
+    background: transparent;
+    cursor: pointer;
+}
+.eg-campo input[type="range"]::-webkit-slider-runnable-track {
+    height: 1px;
+    background: var(--border-fine);
+}
+.eg-campo input[type="range"]::-moz-range-track {
+    height: 1px;
+    background: var(--border-fine);
+}
+.eg-campo input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px;
+    height: 12px;
+    margin-top: -6px;
+    border-radius: 50%;
+    background: var(--text-color);
+}
+.eg-campo input[type="range"]::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border: none;
+    border-radius: 50%;
+    background: var(--text-color);
+}
+
+.eg-nota,
+.eg-estado {
+    font-family: var(--font-geist);
+    font-size: 0.72rem;
+    font-weight: 100;
+    line-height: 1.5;
+    color: var(--text-color);
+    margin-top: 8px;
+}
+.eg-estado {
+    min-height: 1.5em;
+    font-weight: 300;
+}
+
+.viewer-btn:disabled,
+.viewer-btn:disabled:hover {
+    cursor: default;
+    font-weight: 100;
+    border-color: var(--surface-border);
+    background: transparent;
+}
+
+/* ------------------------------------------------------------------ capas */
+
+.eg-capas {
+    display: flex;
+    flex-direction: column;
+    max-height: 190px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-fine) transparent;
+}
+
+.eg-capa {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--surface-border);
+}
+
+.eg-capa button {
+    padding: 9px 0;
+    font-family: var(--font-geist);
+    font-size: 0.8rem;
+    color: var(--text-color);
+    cursor: pointer;
+    text-align: left;
+}
+
+.eg-capa-nombre {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 100;
+}
+.eg-capa.activa .eg-capa-nombre {
+    font-weight: 500;
+}
+
+.eg-capa-ver {
+    flex: 0 0 auto;
+    font-size: 0.7rem !important;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-weight: 300;
+}
+.eg-capa-ver[aria-pressed="false"] {
+    font-weight: 100;
+    text-decoration: line-through;
+}
+
+/* ------------------------------------------------------------------ centro */
+
+#lienzo-superficie {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #FAFAFA;
+    border-radius: 6px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+    overflow: hidden;
+    touch-action: none;
+    cursor: crosshair;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+#lienzo-plano {
+    display: block;
+}
+
+#lienzo-interior {
+    position: absolute;
+    inset: 0;
+}
+#lienzo-interior canvas {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+}
+
+/* Selector de vista: mismo tratamiento que el botón de RA de in_SITE
+   (oscuro + blur), porque flota sobre el lienzo claro. */
+.eg-vistas {
+    position: absolute;
+    left: 20px;
+    bottom: 20px;
+    display: flex;
+    background: rgba(20, 20, 20, 0.75);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    border: 1px solid var(--border-fine);
+    border-radius: 4px;
+    overflow: hidden;
+    z-index: 20;
+}
+.eg-vistas button {
+    padding: 10px 16px;
+    font-family: var(--font-geist);
+    font-size: 0.75rem;
+    font-weight: 300;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-color);
+    cursor: pointer;
+}
+.eg-vistas button.active {
+    background: var(--text-color);
+    color: var(--bg-navy);
+    font-weight: 500;
+}
+
+.eg-ayuda {
+    position: absolute;
+    right: 20px;
+    bottom: 24px;
+    max-width: 45%;
+    text-align: right;
+    font-family: var(--font-geist);
+    font-size: 0.72rem;
+    font-weight: 400;
+    color: var(--bg-navy);
+    pointer-events: none;
+    z-index: 20;
+}
+
+/* ---------------------------------------------------------------- celular */
+
+@media (max-width: 768px) {
+    /* En el teléfono, el dibujo primero y las herramientas justo debajo
+       (se usan mientras se dibuja); archivo/plantilla/exportar al final. */
+    .viewer-main { order: 1; }
+    #sidebar-right { order: 2; }
+    #sidebar-left { order: 3; }
+
+    .viewer-main {
+        height: 62vh;
+    }
+    .eg-vistas {
+        left: 12px;
+        bottom: 12px;
+    }
+    .eg-vistas button {
+        padding: 9px 12px;
+        font-size: 0.7rem;
+    }
+    .eg-ayuda {
+        left: 12px;
+        right: 12px;
+        top: 10px;
+        bottom: auto;
+        max-width: none;
+        text-align: center;
+    }
+    .eg-capas {
+        max-height: none;
+    }
+}

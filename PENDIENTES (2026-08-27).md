@@ -85,3 +85,18 @@ ejecutan el JavaScript que elige la pieza. Para resolverlo habría que tener
 una página HTML chica por pieza, con sus propias etiquetas de vista previa
 (título, descripción, imagen), que redirija a la Galería con la pieza
 abierta. La usuaria lo dejó para más adelante.
+
+## 7. Restitución fotogramétrica — idea reservada, sin nombre (2026-12-04)
+
+El nombre **estereo_GRAF** pasó al nuevo módulo de dibujo inmersivo. La
+idea que ocupaba ese lugar queda guardada acá para retomarla con un nombre
+nuevo. Texto que tenía la tarjeta en la portada:
+
+- Bajada: "Restitución fotogramétrica."
+- Detalle: "Generación de modelos tridimensionales con textura a partir de
+  fotografía digital."
+
+Conexión ya anotada en los documentos de in_SITE y RaumLab: si este módulo
+llega a exportar modelos 3D texturizados en un formato que in_SITE pueda
+importar (GLB), se podría escanear una escultura real y montarla en una
+sala virtual sin modelado manual.

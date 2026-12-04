@@ -38,6 +38,8 @@
         { titulo: 'espacio_INM', modulo: 'Módulo', folder: 'espacio_inm', file: 'index.html', palabras: 'panorama 360 cubemap equirectangular realidad aumentada inmersivo fotomontaje entornos representación', descripcion: 'Creación y visualización de imágenes inmersivas: panoramas 360° y realidad aumentada.' },
         { titulo: 'in_SITE', modulo: 'Módulo', folder: 'in_site', file: 'index.html', palabras: 'salas relevamiento museo exposición curatorial proyectos artísticos educativo escenas virtuales modelos tridimensionales ficha técnica difusión', descripcion: 'Creación de proyectos curatoriales: escenas virtuales con imágenes, video y modelos 3D.' },
         { titulo: 'trans_FORMA', modulo: 'Módulo', folder: 'mono_plano', file: 'index.html', palabras: 'fotoplano rectificación imagen relevamiento patrimonio cultural obras bidimensionales deformación geométrica medición fotomosaico representación', descripcion: 'Rectificación de imágenes: fotoplanos y fotomosaicos del relevamiento patrimonial.' },
+        { titulo: 'estereo_GRAF', modulo: 'Módulo', folder: 'estereo_graf', file: 'index.html', palabras: 'dibujo inmersivo plantillas mapa de cubos equirrectangular dibujo espacial tres dimensiones', descripcion: 'Dibujo inmersivo sobre plantillas de mapa de cubos y equirrectangular.' },
+        { titulo: 'Mapa de cubos', modulo: 'estereo_GRAF', folder: 'estereo_graf', file: 'index.html', palabras: 'dibujo plantilla cubemap perspectiva cúbica capas', descripcion: 'Dibujar sobre la plantilla de mapa de cubos, en plano o desde adentro.' },
 
         { titulo: 'Proyectos', modulo: 'in_SITE', folder: 'in_site', file: 'editor.html', palabras: 'editor salas 3D crear sala escenas virtuales modelos tridimensionales', descripcion: 'Diseñar una escena virtual a partir de imágenes, videos y modelos 3D.' },
         { titulo: 'Visualizador', modulo: 'in_SITE', folder: 'in_site', file: 'viewer.html', palabras: 'visor ver sala', descripcion: 'Ver una sala ya creada, con experiencia inmersiva en RA.' },
@@ -56,7 +58,7 @@
         { titulo: 'Tutoriales', modulo: 'espacio_INM', folder: 'espacio_inm', file: 'index.html', hash: 'mode=mode-ayuda', palabras: 'ayuda instrucciones', descripcion: 'Guía de uso del módulo.' },
     ];
 
-    const CARPETAS = ['raumlab', 'in_site', 'mono_plano', 'espacio_inm'];
+    const CARPETAS = ['raumlab', 'in_site', 'mono_plano', 'espacio_inm', 'estereo_graf'];
 
     // Mismo criterio que los links ya escritos a mano en el sitio: archivo
     // suelto si ya estoy en esa carpeta ("editor.html"), "../carpeta/archivo"
