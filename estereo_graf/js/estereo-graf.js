@@ -252,6 +252,36 @@ function crearCapa(nombre) {
 
 const capaActiva = () => estado.capas.find((c) => c.id === estado.capaActivaId) || null;
 
+// Íconos de visibilidad: trazo fino, mismo color que el texto.
+const ICONO_OJO = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
+const ICONO_OJO_TACHADO = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 20L20 4"/></svg>`;
+
+// Cambiar el nombre en el lugar: el nombre pasa a ser un campo de texto.
+// Enter o salir del campo guarda; Escape cancela.
+function renombrarCapa(capa, fila, botonNombre) {
+    const campo = document.createElement('input');
+    campo.type = 'text';
+    campo.className = 'eg-capa-campo';
+    campo.value = capa.nombre;
+    campo.setAttribute('aria-label', 'Nombre de la capa');
+    let terminado = false;
+    const terminar = (guardar) => {
+        if (terminado) return;
+        terminado = true;
+        const nuevo = campo.value.trim();
+        if (guardar && nuevo) capa.nombre = nuevo;
+        renderListaCapas();
+    };
+    campo.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); terminar(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); terminar(false); }
+    });
+    campo.addEventListener('blur', () => terminar(true));
+    fila.replaceChild(campo, botonNombre);
+    campo.focus();
+    campo.select();
+}
+
 function renderListaCapas() {
     const lista = $('lista-capas');
     lista.innerHTML = '';
@@ -264,16 +294,21 @@ function renderListaCapas() {
         nombre.type = 'button';
         nombre.className = 'eg-capa-nombre';
         nombre.textContent = capa.nombre;
-        nombre.title = 'Dibujar en esta capa';
+        nombre.title = 'Clic: dibujar en esta capa · doble clic: cambiar el nombre';
         nombre.addEventListener('click', () => {
             estado.capaActivaId = capa.id;
-            renderListaCapas();
+            // Solo se mueve la marca (sin rearmar la lista), así el doble
+            // clic para renombrar funciona también sobre una capa no activa.
+            lista.querySelectorAll('.eg-capa').forEach((f) => f.classList.toggle('activa', f === fila));
         });
+        nombre.addEventListener('dblclick', () => renombrarCapa(capa, fila, nombre));
 
         const ver = document.createElement('button');
         ver.type = 'button';
         ver.className = 'eg-capa-ver';
-        ver.textContent = capa.visible ? 'Visible' : 'Oculta';
+        ver.innerHTML = capa.visible ? ICONO_OJO : ICONO_OJO_TACHADO;
+        ver.setAttribute('aria-label', capa.visible ? 'Ocultar capa' : 'Mostrar capa');
+        ver.title = capa.visible ? 'Ocultar capa' : 'Mostrar capa';
         ver.setAttribute('aria-pressed', String(capa.visible));
         ver.addEventListener('click', () => {
             capa.visible = !capa.visible;

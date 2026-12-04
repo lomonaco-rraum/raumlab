@@ -184,14 +184,27 @@
 
 .eg-capa-ver {
     flex: 0 0 auto;
-    font-size: 0.7rem !important;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    font-weight: 300;
+    display: flex;
+    align-items: center;
+    padding: 6px 2px !important;
 }
-.eg-capa-ver[aria-pressed="false"] {
-    font-weight: 100;
-    text-decoration: line-through;
+.eg-capa-ver svg {
+    display: block;
+    transition: transform 0.15s ease;
+}
+.eg-capa-ver:hover svg {
+    transform: scale(1.15);
+}
+
+.eg-capa-campo {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--text-color) !important;
+    font-family: var(--font-geist);
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--text-color);
 }
 
 /* ------------------------------------------------------------------ centro */
