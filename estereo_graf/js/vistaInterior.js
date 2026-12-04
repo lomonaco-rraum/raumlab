@@ -38,6 +38,13 @@ const FRAGMENT = /* glsl */`
         float c = cos(-yaw), s = sin(-yaw);
         r = vec3(r.x * c + r.z * s, r.y, -r.x * s + r.z * c);
 
+    #ifdef EQUI
+        // Equirrectangular: lon = 0 adelante (centro de la imagen), mismo
+        // criterio que lonLatDeDireccion en cubo.js.
+        float lon = atan(r.x, -r.z);
+        float lat = asin(clamp(r.y, -1.0, 1.0));
+        gl_FragColor = texture2D(tCruz, vec2(lon / 6.28318530718 + 0.5, 0.5 - lat / 3.14159265359));
+    #else
         vec3 a = abs(r);
         vec3 N; vec3 A; vec3 B; vec2 celda;
         if (a.x >= a.y && a.x >= a.z) {
@@ -54,12 +61,14 @@ const FRAGMENT = /* glsl */`
         vec2 uv = clamp(vec2(dot(r, A), dot(r, B)) / n, -1.0 + eps, 1.0 - eps);
         vec2 t = vec2((celda.x + (uv.x + 1.0) * 0.5) / 4.0, (celda.y + (uv.y + 1.0) * 0.5) / 3.0);
         gl_FragColor = texture2D(tCruz, t);
+    #endif
     }
 `;
 
 const GRADOS = Math.PI / 180;
 
-export function crearVistaInterior(contenedor, canvasCruz, S) {
+// modo: 'cubo' (la textura es la cruz 4:3) o 'equi' (equirrectangular 2:1).
+export function crearVistaInterior(contenedor, canvasCruz, S, modo = 'cubo') {
     const renderer = new THREE.WebGLRenderer({ antialias: false });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     contenedor.appendChild(renderer.domElement);
@@ -69,6 +78,9 @@ export function crearVistaInterior(contenedor, canvasCruz, S) {
     textura.generateMipmaps = false;
     textura.minFilter = THREE.LinearFilter;
     textura.magFilter = THREE.LinearFilter;
+    // En el equirrectangular, atrás (lon = ±180°) los bordes izquierdo y
+    // derecho se tocan: repetir en horizontal evita una costura.
+    if (modo === 'equi') textura.wrapS = THREE.RepeatWrapping;
 
     const camara = { yaw: 0, pitch: 0, fov: 90 * GRADOS };
 
@@ -84,7 +96,13 @@ export function crearVistaInterior(contenedor, canvasCruz, S) {
     const escena = new THREE.Scene();
     escena.add(new THREE.Mesh(
         new THREE.PlaneGeometry(2, 2),
-        new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms, depthTest: false })
+        new THREE.ShaderMaterial({
+            vertexShader: VERTEX,
+            fragmentShader: FRAGMENT,
+            uniforms,
+            defines: modo === 'equi' ? { EQUI: '' } : {},
+            depthTest: false
+        })
     ));
     const camaraOrto = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 

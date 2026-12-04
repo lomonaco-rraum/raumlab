@@ -1,36 +1,41 @@
 /* ==========================================================================
-   estereo_GRAF — DIBUJO SOBRE MAPA DE CUBOS (estereo-graf.js)
+   estereo_GRAF — MOTOR DE DIBUJO (estereo-graf.js)
+   Lo usan las dos pestañas (Mapa de cubos y Equirrectangular): la página
+   elige la plantilla con <body data-proyeccion="cubo|equi"> y todo lo que
+   depende de ella vive en proyecciones.js.
 
    Modelo: el dibujo se guarda como TRAZOS VECTORIALES, cada punto como una
-   dirección 3D (desde el centro del cubo) + presión. No importa si el trazo
-   se hizo en la vista plana o desde adentro: los dos terminan en la misma
-   lista, y cada capa se "rasteriza" sobre su propio canvas con forma de cruz
-   (4S × 3S). Eso permite deshacer (se vuelve a dibujar la capa sin el último
-   trazo) y guardar el proyecto liviano y editable (.egr).
+   dirección 3D (desde el centro, donde está quien mira) + presión. No importa
+   en qué plantilla ni en qué vista se hizo el trazo: todos terminan en la
+   misma lista, y cada capa se "rasteriza" sobre su propio canvas con la
+   forma de la plantilla. Eso permite deshacer (se vuelve a dibujar la capa
+   sin el último trazo) y que un mismo proyecto (.egr) se abra en las dos
+   pestañas.
 
    Orden de composición en pantalla (de abajo hacia arriba):
-     papel blanco · fondo cargado · grilla de perspectiva · capas · vista
-     previa de la recta · límites de caras.
-   Al exportar se usa lo mismo sin grilla ni límites (salvo "Imagen plana").
+     papel blanco · fondo cargado · meridianos · grilla de perspectiva ·
+     capas · vista previa de la recta · límites de caras.
+   Al exportar se usa lo mismo sin plantilla (salvo "Imagen plana").
    ========================================================================== */
 
-import {
-    CARAS, IDS_CARAS, angulo, caraDeDireccion, direccionDeCara, direccionDeLonLat,
-    direccionDePixelCruz, pixelCruz, tramosPorCara, uvEnCara
-} from './cubo.js';
+import { angulo, arcosGrilla } from './cubo.js';
+import { crearProyeccionCubo, crearProyeccionEqui, reproyectar } from './proyecciones.js';
 import { crearVistaInterior } from './vistaInterior.js';
 
 const ES_MOVIL = window.matchMedia('(max-width: 768px)').matches
     || /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);
 
-// Lado de cada cara en píxeles. En celular, la mitad: una cruz de 4096×3072
-// por capa pesa ~50 MB de memoria, demasiado para un teléfono.
+// Lado de cara del cubo en píxeles (en el equirrectangular, W = 4S: misma
+// cantidad de píxeles por grado). En celular, la mitad: una plantilla de
+// 4096 px de ancho por capa pesa decenas de MB, demasiado para un teléfono.
 const S = ES_MOVIL ? 512 : 1024;
-const W = 4 * S, H = 3 * S;
+const P = document.body.dataset.proyeccion === 'equi' ? crearProyeccionEqui(S) : crearProyeccionCubo(S);
+const { W, H } = P;
 // Los grosores se guardan "a escala 1024", así el mismo .egr se ve igual en
 // celular y en escritorio.
 const ESCALA = S / 1024;
 const PAPEL = '#ffffff';
+const TINTA_PLANTILLA = 'rgba(20, 20, 20, 0.55)';
 
 function crearCanvas(w = W, h = H) {
     const c = document.createElement('canvas');
@@ -49,6 +54,7 @@ const estado = {
     grosor: 4,
     grilla: true,
     bordes: true,
+    meridianos: false,
     vista: 'plana',
     capas: [],
     capaActivaId: null,
@@ -67,12 +73,13 @@ const ctxLienzo = lienzo.getContext('2d');
 const fondoCanvas = crearCanvas();
 const grillaCanvas = crearCanvas();
 const bordesCanvas = crearCanvas();
+const meridianosCanvas = crearCanvas();
 const temporalCanvas = crearCanvas();
 const ctxTemporal = temporalCanvas.getContext('2d');
 
 const superficie = $('lienzo-superficie');
 const contenedorInterior = $('lienzo-interior');
-const vistaInterior = crearVistaInterior(contenedorInterior, lienzo, S);
+const vistaInterior = crearVistaInterior(contenedorInterior, lienzo, S, P.id);
 
 /* ------------------------------------------------------------ mensajes */
 
@@ -86,91 +93,57 @@ function mensaje(texto, persistente = false) {
 
 /* -------------------------------------------------- plantilla (overlays) */
 
-function recorteCara(ctx, id) {
-    const c = CARAS[id];
-    ctx.beginPath();
-    ctx.rect(c.col * S, c.fila * S, S, S);
-    ctx.clip();
-}
-
-// Grilla de perspectiva cúbica (6 puntos de fuga): en cada cara, las rectas
-// paralelas a la normal de la cara convergen a su centro (el punto de fuga),
-// y las paralelas a los otros dos ejes se ven como horizontales y verticales.
+// Grilla de perspectiva cúbica (6 puntos de fuga), la misma en las dos
+// plantillas: son rectas del espacio que cada proyección dibuja a su manera.
 function construirGrilla() {
     const ctx = grillaCanvas.getContext('2d');
     ctx.clearRect(0, 0, W, H);
-    const n = 8;
+    const { finas, fuga, horizonte, puntosFuga } = arcosGrilla(8);
     const lw = Math.max(1, 1.5 * ESCALA);
+    ctx.lineCap = 'round';
 
-    IDS_CARAS.forEach((id) => {
-        const c = CARAS[id];
-        const x0 = c.col * S, y0 = c.fila * S;
-        const cx = x0 + S / 2, cy = y0 + S / 2;
-        ctx.save();
-        recorteCara(ctx, id);
+    ctx.lineWidth = lw;
+    ctx.strokeStyle = 'rgba(20, 20, 20, 0.10)';
+    finas.forEach(([a, b]) => P.dibujarArco(ctx, a, b));
 
-        ctx.lineWidth = lw;
-        ctx.strokeStyle = 'rgba(20, 20, 20, 0.10)';
-        ctx.beginPath();
-        for (let k = 1; k < n; k++) {
-            const t = (k / n) * S;
-            ctx.moveTo(x0 + t, y0); ctx.lineTo(x0 + t, y0 + S);
-            ctx.moveTo(x0, y0 + t); ctx.lineTo(x0 + S, y0 + t);
-        }
-        ctx.stroke();
+    ctx.strokeStyle = 'rgba(20, 20, 20, 0.16)';
+    fuga.forEach(([a, b]) => P.dibujarArco(ctx, a, b));
 
-        ctx.strokeStyle = 'rgba(20, 20, 20, 0.16)';
-        ctx.beginPath();
-        for (let k = 0; k <= n; k++) {
-            const t = (k / n) * S;
-            [[x0 + t, y0], [x0 + t, y0 + S], [x0, y0 + t], [x0 + S, y0 + t]].forEach(([x, y]) => {
-                ctx.moveTo(cx, cy);
-                ctx.lineTo(x, y);
-            });
-        }
-        ctx.stroke();
+    // Horizonte (altura de los ojos).
+    ctx.strokeStyle = 'rgba(20, 20, 20, 0.38)';
+    ctx.lineWidth = lw * 1.6;
+    horizonte.forEach(([a, b]) => P.dibujarArco(ctx, a, b));
 
-        // Horizonte (altura de los ojos) en las cuatro caras laterales.
-        if (c.fila === 1) {
-            ctx.strokeStyle = 'rgba(20, 20, 20, 0.38)';
-            ctx.lineWidth = lw * 1.6;
-            ctx.beginPath();
-            ctx.moveTo(x0, cy);
-            ctx.lineTo(x0 + S, cy);
-            ctx.stroke();
-        }
-
-        ctx.fillStyle = 'rgba(20, 20, 20, 0.45)';
-        ctx.beginPath();
-        ctx.arc(cx, cy, 4 * ESCALA + 1, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-    });
+    // Puntos de fuga: un trazo de largo cero con punta redonda = un punto.
+    ctx.strokeStyle = 'rgba(20, 20, 20, 0.45)';
+    ctx.lineWidth = 8 * ESCALA + 2;
+    puntosFuga.forEach((d) => P.dibujarArco(ctx, d, d));
 }
 
 function construirBordes() {
     const ctx = bordesCanvas.getContext('2d');
     ctx.clearRect(0, 0, W, H);
-    const lw = Math.max(1, 2 * ESCALA);
-    ctx.lineWidth = lw;
-    ctx.strokeStyle = 'rgba(20, 20, 20, 0.55)';
-    ctx.fillStyle = 'rgba(20, 20, 20, 0.55)';
+    ctx.strokeStyle = TINTA_PLANTILLA;
+    ctx.fillStyle = TINTA_PLANTILLA;
     ctx.font = `300 ${Math.round(26 * ESCALA)}px Geist, sans-serif`;
-    ctx.textBaseline = 'top';
-    IDS_CARAS.forEach((id) => {
-        const c = CARAS[id];
-        ctx.strokeRect(c.col * S + lw / 2, c.fila * S + lw / 2, S - lw, S - lw);
-        ctx.fillText(c.nombre.toUpperCase(), c.col * S + 18 * ESCALA, c.fila * S + 16 * ESCALA);
-    });
+    P.dibujarBordes(ctx, ESCALA);
+}
+
+function construirMeridianos() {
+    if (!P.dibujarMeridianos) return;
+    const ctx = meridianosCanvas.getContext('2d');
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(20, 20, 20, 0.14)';
+    P.dibujarMeridianos(ctx, ESCALA);
 }
 
 /* ------------------------------------------------------------ composición */
 
 function componer(ctx, { plantilla, temporal }) {
     ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = PAPEL;
-    IDS_CARAS.forEach((id) => ctx.fillRect(CARAS[id].col * S, CARAS[id].fila * S, S, S));
+    P.rellenarPapel(ctx, PAPEL);
     if (estado.fondo) ctx.drawImage(fondoCanvas, 0, 0);
+    if (plantilla && estado.meridianos && P.dibujarMeridianos) ctx.drawImage(meridianosCanvas, 0, 0);
     if (plantilla && estado.grilla) ctx.drawImage(grillaCanvas, 0, 0);
     estado.capas.forEach((capa) => { if (capa.visible) ctx.drawImage(capa.canvas, 0, 0); });
     if (temporal) ctx.drawImage(temporalCanvas, 0, 0);
@@ -198,20 +171,7 @@ function factorPresion(p) {
 
 function dibujarSegmento(ctx, a, b, trazo) {
     ctx.lineWidth = Math.max(0.6, trazo.grosor * ESCALA * factorPresion((a[3] + b[3]) / 2));
-    tramosPorCara([a[0], a[1], a[2]], [b[0], b[1], b[2]]).forEach((t) => {
-        const [x1, y1] = pixelCruz(t.id, t.a[0], t.a[1], S);
-        const [x2, y2] = pixelCruz(t.id, t.b[0], t.b[1], S);
-        ctx.save();
-        // Recorte por cara: un trazo que pasa de una cara a otra se corta en
-        // el borde y sigue en la cara vecina, aunque en la cruz esa cara no
-        // esté al lado.
-        recorteCara(ctx, t.id);
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
-        ctx.restore();
-    });
+    P.dibujarArco(ctx, [a[0], a[1], a[2]], [b[0], b[1], b[2]]);
 }
 
 function prepararContexto(ctx, trazo) {
@@ -411,7 +371,7 @@ function direccionDeEvento(e) {
         const x = ((e.clientX - r.left) / r.width) * W;
         const y = ((e.clientY - r.top) / r.height) * H;
         if (x < 0 || y < 0 || x >= W || y >= H) return null;
-        return direccionDePixelCruz(x, y, S);
+        return P.direccionDePixel(x, y);
     }
     return vistaInterior.direccionDePantalla(e.clientX, e.clientY);
 }
@@ -618,10 +578,10 @@ function ajustarLienzoPlano() {
     const r = superficie.getBoundingClientRect();
     const margen = 16;
     let w = r.width - margen * 2;
-    let h = (w * 3) / 4;
+    let h = (w * H) / W;
     if (h > r.height - margen * 2) {
         h = r.height - margen * 2;
-        w = (h * 4) / 3;
+        w = (h * W) / H;
     }
     lienzo.style.width = `${Math.max(0, w)}px`;
     lienzo.style.height = `${Math.max(0, h)}px`;
@@ -682,6 +642,7 @@ function alternar(boton, clave) {
 }
 alternar($('btn-grilla'), 'grilla');
 alternar($('btn-bordes'), 'bordes');
+if ($('btn-meridianos')) alternar($('btn-meridianos'), 'meridianos');
 
 /* ---------------------------------------------------------------- fondo */
 
@@ -703,63 +664,33 @@ function leerComoDataURL(archivo) {
     });
 }
 
-// Muestreo bilineal de un ImageData, sin salirse del rectángulo dado (para
-// no mezclar colores de la cara vecina en la cruz).
-function muestrear(src, x, y, minX, minY, maxX, maxY, salida, o) {
-    x = Math.min(Math.max(x, minX), maxX);
-    y = Math.min(Math.max(y, minY), maxY);
-    const x0 = Math.floor(x), y0 = Math.floor(y);
-    const x1 = Math.min(x0 + 1, maxX | 0), y1 = Math.min(y0 + 1, maxY | 0);
-    const fx = x - x0, fy = y - y0;
-    const w = src.width, d = src.data;
-    const i00 = (y0 * w + x0) * 4, i10 = (y0 * w + x1) * 4;
-    const i01 = (y1 * w + x0) * 4, i11 = (y1 * w + x1) * 4;
-    for (let k = 0; k < 4; k++) {
-        const top = d[i00 + k] + (d[i10 + k] - d[i00 + k]) * fx;
-        const bot = d[i01 + k] + (d[i11 + k] - d[i01 + k]) * fx;
-        salida[o + k] = top + (bot - top) * fy;
-    }
-}
-
-// Equirectangular (2:1) → cruz, cara por cara.
-function equiACruz(img) {
-    const sw = Math.min(img.width, 8192), sh = Math.round(sw / 2);
-    const tmp = crearCanvas(sw, sh);
-    tmp.getContext('2d').drawImage(img, 0, 0, sw, sh);
-    const src = tmp.getContext('2d').getImageData(0, 0, sw, sh);
-
-    const ctx = fondoCanvas.getContext('2d');
-    const destino = ctx.createImageData(S, S);
-    IDS_CARAS.forEach((id) => {
-        const c = CARAS[id];
-        for (let py = 0; py < S; py++) {
-            for (let px = 0; px < S; px++) {
-                const d = direccionDeCara(id, ((px + 0.5) / S) * 2 - 1, ((py + 0.5) / S) * 2 - 1);
-                const lon = Math.atan2(d[0], -d[2]);
-                const lat = Math.asin(Math.max(-1, Math.min(1, d[1])));
-                const sx = (lon / (2 * Math.PI) + 0.5) * sw - 0.5;
-                const sy = (0.5 - lat / Math.PI) * sh - 0.5;
-                muestrear(src, sx, sy, 0, 0, sw - 1, sh - 1, destino.data, (py * S + px) * 4);
-            }
-        }
-        ctx.putImageData(destino, c.col * S, c.fila * S);
-    });
-}
-
-function cruzACruz(img) {
-    const ctx = fondoCanvas.getContext('2d');
-    const cw = img.width / 4, ch = img.height / 3;
-    IDS_CARAS.forEach((id) => {
-        const c = CARAS[id];
-        ctx.drawImage(img, c.col * cw, c.fila * ch, cw, ch, c.col * S, c.fila * S, S, S);
-    });
+// La imagen de fondo puede venir en cualquiera de las dos proyecciones; se
+// lleva a la de esta pestaña. Si ya coincide, alcanza con escalarla.
+function imagenAImageData(img, w, h) {
+    const c = crearCanvas(w, h);
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+    return ctx.getImageData(0, 0, w, h);
 }
 
 async function aplicarFondo(fondo) {
     const img = await cargarImagen(fondo.dataURL);
-    fondoCanvas.getContext('2d').clearRect(0, 0, W, H);
-    if (fondo.tipo === 'cruz') cruzACruz(img);
-    else equiACruz(img);
+    const ctx = fondoCanvas.getContext('2d');
+    ctx.clearRect(0, 0, W, H);
+    if (fondo.tipo === P.id || (fondo.tipo === 'cruz' && P.id === 'cubo')) {
+        ctx.drawImage(img, 0, 0, W, H);
+        // En la cruz, las celdas vacías de la imagen no se usan.
+        if (P.id === 'cubo') {
+            ctx.globalCompositeOperation = 'destination-in';
+            P.rellenarPapel(ctx, '#000');
+            ctx.globalCompositeOperation = 'source-over';
+        }
+    } else {
+        // Origen en su propio tamaño (con tope, para no explotar la memoria).
+        const sOrigen = Math.min(Math.round(img.width / 4), 2048);
+        const origen = fondo.tipo === 'cruz' ? crearProyeccionCubo(sOrigen) : crearProyeccionEqui(sOrigen);
+        ctx.drawImage(reproyectar(imagenAImageData(img, origen.W, origen.H), origen, P), 0, 0);
+    }
     estado.fondo = fondo;
     $('btn-quitar-fondo').classList.remove('hidden');
     refrescar();
@@ -784,7 +715,8 @@ $('input-fondo').addEventListener('change', async (e) => {
             mensaje(`El fondo tiene que ser un mapa de cubos (4:3) o un equirrectangular (2:1). Esta imagen es ${img.width}×${img.height}.`);
             return;
         }
-        mensaje(tipo === 'equi' ? 'Convirtiendo el equirrectangular a mapa de cubos…' : 'Cargando fondo…', true);
+        const tipoPestana = P.id === 'cubo' ? 'cruz' : 'equi';
+        mensaje(tipo === tipoPestana ? 'Cargando fondo…' : 'Convirtiendo el fondo a esta plantilla…', true);
         await new Promise((r) => setTimeout(r, 30));
         await aplicarFondo({ dataURL, tipo });
         mensaje('Fondo cargado.');
@@ -850,7 +782,8 @@ $('btn-guardar').addEventListener('click', () => {
     const datos = {
         formato: 'estereo_GRAF',
         version: 1,
-        modo: 'mapa_de_cubos',
+        // Solo informativo: las dos pestañas abren cualquier .egr.
+        modo: P.id === 'equi' ? 'equirrectangular' : 'mapa_de_cubos',
         nombre: $('input-nombre').value.trim(),
         capas: estado.capas.map((c) => ({
             nombre: c.nombre,
@@ -905,11 +838,25 @@ function exportarCanvas(canvas, sufijo) {
     }, 'image/png');
 }
 
-$('btn-exportar-cruz').addEventListener('click', () => {
-    const c = crearCanvas();
-    componer(c.getContext('2d'), { plantilla: false, temporal: false });
-    exportarCanvas(c, 'mapa_de_cubos');
-});
+// Exporta en la proyección pedida: si es la de esta pestaña sale directo;
+// si no, se reproyecta la composición (papel + fondo + capas visibles).
+function exportarEn(destinoId, sufijo) {
+    const limpio = crearCanvas();
+    const ctx = limpio.getContext('2d');
+    componer(ctx, { plantilla: false, temporal: false });
+    if (destinoId === P.id) {
+        exportarCanvas(limpio, sufijo);
+        return;
+    }
+    mensaje(destinoId === 'equi' ? 'Generando el equirrectangular…' : 'Generando el mapa de cubos…', true);
+    setTimeout(() => {
+        const destino = destinoId === 'equi' ? crearProyeccionEqui(S) : crearProyeccionCubo(S);
+        exportarCanvas(reproyectar(ctx.getImageData(0, 0, W, H), P, destino), sufijo);
+    }, 30);
+}
+
+$('btn-exportar-cruz').addEventListener('click', () => exportarEn('cubo', 'mapa_de_cubos'));
+$('btn-exportar-equi').addEventListener('click', () => exportarEn('equi', 'equirrectangular'));
 
 $('btn-exportar-plana').addEventListener('click', () => {
     const c = crearCanvas();
@@ -917,40 +864,11 @@ $('btn-exportar-plana').addEventListener('click', () => {
     exportarCanvas(c, 'plantilla');
 });
 
-$('btn-exportar-equi').addEventListener('click', () => {
-    mensaje('Generando el equirrectangular…', true);
-    setTimeout(() => {
-        const cruz = crearCanvas();
-        const ctxCruz = cruz.getContext('2d');
-        componer(ctxCruz, { plantilla: false, temporal: false });
-        const src = ctxCruz.getImageData(0, 0, W, H);
-
-        const ew = 4 * S, eh = 2 * S;
-        const salida = crearCanvas(ew, eh);
-        const ctxSalida = salida.getContext('2d');
-        const img = ctxSalida.createImageData(ew, eh);
-        for (let y = 0; y < eh; y++) {
-            const lat = (0.5 - (y + 0.5) / eh) * Math.PI;
-            for (let x = 0; x < ew; x++) {
-                const lon = ((x + 0.5) / ew - 0.5) * 2 * Math.PI;
-                const d = direccionDeLonLat(lon, lat);
-                const id = caraDeDireccion(d);
-                const [u, v] = uvEnCara(d, id);
-                const c = CARAS[id];
-                const px = c.col * S + ((u + 1) / 2) * S - 0.5;
-                const py = c.fila * S + ((v + 1) / 2) * S - 0.5;
-                muestrear(src, px, py, c.col * S, c.fila * S, c.col * S + S - 1, c.fila * S + S - 1, img.data, (y * ew + x) * 4);
-            }
-        }
-        ctxSalida.putImageData(img, 0, 0);
-        exportarCanvas(salida, 'equirrectangular');
-    }, 30);
-});
-
 /* ------------------------------------------------------------------ inicio */
 
 construirGrilla();
 construirBordes();
+construirMeridianos();
 // La tipografía de las etiquetas de las caras puede llegar después.
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { construirBordes(); refrescar(); });
 documentoVacio();

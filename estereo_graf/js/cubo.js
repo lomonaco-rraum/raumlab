@@ -135,3 +135,34 @@ export function direccionDeLonLat(lon, lat) {
     const cl = Math.cos(lat);
     return [Math.sin(lon) * cl, Math.sin(lat), -Math.cos(lon) * cl];
 }
+
+export function lonLatDeDireccion(d) {
+    return [Math.atan2(d[0], -d[2]), Math.asin(Math.max(-1, Math.min(1, d[1])))];
+}
+
+// Grilla de perspectiva cúbica (6 puntos de fuga) como ARCOS en el espacio
+// (pares de direcciones), independiente de la proyección: cada plantilla los
+// dibuja a su manera (rectos en la cruz, curvos en el equirrectangular).
+// En cada cara: paralelas a sus dos ejes (horizontales y verticales en la
+// cruz) y rectas que fugan al centro de la cara (el punto de fuga).
+export function arcosGrilla(n = 8) {
+    // Los extremos quedan apenas adentro del borde: justo sobre la arista la
+    // cara es ambigua y el arco dejaría un punto suelto en la cara vecina.
+    const E = 0.9995;
+    const finas = [], fuga = [], horizonte = [], puntosFuga = [];
+    IDS_CARAS.forEach((id) => {
+        const centro = direccionDeCara(id, 0, 0);
+        puntosFuga.push(centro);
+        for (let k = 1; k < n; k++) {
+            const t = -1 + (2 * k) / n;
+            finas.push([direccionDeCara(id, t, -E), direccionDeCara(id, t, E)]);
+            finas.push([direccionDeCara(id, -E, t), direccionDeCara(id, E, t)]);
+        }
+        for (let k = 0; k <= n; k++) {
+            const t = -1 + (2 * k) / n;
+            [[t, -1], [t, 1], [-1, t], [1, t]].forEach(([u, v]) => fuga.push([centro, direccionDeCara(id, u * E, v * E)]));
+        }
+        if (CARAS[id].fila === 1) horizonte.push([direccionDeCara(id, -E, 0), direccionDeCara(id, E, 0)]);
+    });
+    return { finas, fuga, horizonte, puntosFuga };
+}

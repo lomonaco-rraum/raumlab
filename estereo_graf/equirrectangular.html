@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Equirrectangular — estereo_GRAF</title>
+    <link rel="icon" href="../raumlab/favicon.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@100;300;400;500;700;800&family=Space+Grotesk:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <!-- Base, botones y layout de 3 columnas compartidos con in_SITE, para
+         que los módulos no se desfasen visualmente. -->
+    <link rel="stylesheet" href="../in_site/css/styles.css">
+    <link rel="stylesheet" href="../raumlab/raumlab-chrome.css">
+    <link rel="stylesheet" href="../raumlab/raumlab-search.css">
+    <link rel="stylesheet" href="../in_site/css/module-shell.css">
+    <link rel="stylesheet" href="../in_site/css/viewer.css">
+    <link rel="stylesheet" href="css/estereo-graf.css">
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+            }
+        }
+    </script>
+</head>
+<body class="rc-body" data-proyeccion="equi">
+
+    <div class="rc-bg-layer" aria-hidden="true"></div>
+
+    <div class="rc-header-stack">
+        <header class="rc-topbar">
+            <button class="rc-hamburger-btn" id="navToggle" type="button" aria-expanded="false" aria-controls="navPanel" aria-label="Abrir menú">
+                <span class="rc-hamburger-icon" aria-hidden="true">
+                    <span class="bar"></span>
+                    <span class="bar"></span>
+                    <span class="bar"></span>
+                </span>
+            </button>
+            <a href="../raumlab/index.html" class="rc-topbar-logo">
+                <span class="logo-raum">raum</span><span class="logo-lab">lab</span>
+            </a>
+            <a href="../raumlab/index.html" tabindex="-1" aria-hidden="true">
+                <img src="../raumlab/favicontransparente.png" alt="" class="rc-topbar-logo-icon">
+            </a>
+            <button class="rc-lang-pill" type="button" title="Selector de idioma — próximamente EN / FR / PT">ES</button>
+        </header>
+        <div class="rc-header-rule"></div>
+        <div class="rc-module-subheader">
+            <p class="rc-breadcrumb">/estereo_GRAF</p>
+            <nav class="rc-subnav">
+                <a href="index.html">Mapa de cubos</a>
+                <a href="equirrectangular.html" class="active">Equirrectangular</a>
+                <button type="button" disabled title="Próximamente">Espacial</button>
+                <button type="button" disabled title="Próximamente">Tutoriales</button>
+            </nav>
+        </div>
+    </div>
+
+    <div class="rc-nav-scrim" id="navScrim"></div>
+
+    <nav class="rc-nav-panel" id="navPanel">
+        <ul class="rc-nav-list rc-nav-modes">
+            <li class="rc-nav-item"><a class="rc-nav-link" href="index.html">Mapa de cubos</a></li>
+            <li class="rc-nav-item"><a class="rc-nav-link active" href="equirrectangular.html">Equirrectangular</a></li>
+            <li class="rc-nav-item"><span class="rc-nav-link" aria-disabled="true">Espacial</span></li>
+            <li class="rc-nav-item"><span class="rc-nav-link" aria-disabled="true">Tutoriales</span></li>
+        </ul>
+        <ul class="rc-nav-list">
+            <li class="rc-nav-item has-sub open" id="recursosItem">
+                <a class="rc-nav-link" href="../raumlab/index.html#recursos">Recursos</a>
+                <ul class="rc-nav-sublist" id="recursosSub" style="max-height: 220px;">
+                    <li><a href="../espacio_inm/index.html">espacio_INM</a></li>
+                    <li><a href="../in_site/index.html">in_SITE</a></li>
+                    <li><a href="../mono_plano/index.html">trans_FORMA</a></li>
+                    <li><a href="index.html" class="active">estereo_GRAF</a></li>
+                </ul>
+            </li>
+            <li class="rc-nav-item"><a class="rc-nav-link" href="../raumlab/index.html#investigacion">Investigación</a></li>
+            <li class="rc-nav-item"><a class="rc-nav-link" href="../raumlab/index.html#educacion">Educación</a></li>
+            <li class="rc-nav-item"><a class="rc-nav-link" href="../raumlab/index.html#contacto">Contacto</a></li>
+        </ul>
+    </nav>
+
+    <div id="estereo-layout">
+
+        <!-- IZQUIERDA: lo general — archivo, plantilla, exportar -->
+        <aside class="viewer-sidebar" id="sidebar-left">
+
+            <section class="viewer-group">
+                <h3 class="sidebar-section-title">Dibujo</h3>
+                <label class="eg-campo eg-campo-nombre">
+                    <span class="eg-etiqueta">Nombre</span>
+                    <input type="text" id="input-nombre" placeholder="sin título" autocomplete="off">
+                </label>
+                <div class="eg-fila">
+                    <button type="button" id="btn-nuevo" class="viewer-btn">Nuevo</button>
+                    <label class="viewer-btn-file">
+                        Abrir
+                        <input type="file" id="input-abrir" accept=".egr,application/json" hidden>
+                    </label>
+                </div>
+                <button type="button" id="btn-guardar" class="viewer-btn eg-espacio">Guardar (.EGR)</button>
+            </section>
+
+            <section class="viewer-group">
+                <h3 class="sidebar-section-title">Plantilla</h3>
+                <label class="viewer-btn-file">
+                    Cargar fondo
+                    <input type="file" id="input-fondo" accept="image/*" hidden>
+                </label>
+                <button type="button" id="btn-quitar-fondo" class="viewer-btn eg-espacio hidden">Quitar fondo</button>
+                <p class="eg-nota">Mapa de cubos 4:3 o equirrectangular 2:1.</p>
+                <button type="button" id="btn-grilla" class="viewer-btn active-item eg-espacio" aria-pressed="true">Grilla de perspectiva</button>
+                <button type="button" id="btn-bordes" class="viewer-btn active-item eg-espacio" aria-pressed="true">Límites de caras</button>
+                <button type="button" id="btn-meridianos" class="viewer-btn eg-espacio" aria-pressed="false">Meridianos y paralelos</button>
+            </section>
+
+            <section class="viewer-group">
+                <h3 class="sidebar-section-title">Exportar</h3>
+                <button type="button" id="btn-exportar-cruz" class="viewer-btn">Mapa de cubos (PNG)</button>
+                <button type="button" id="btn-exportar-equi" class="viewer-btn eg-espacio">Equirrectangular (PNG)</button>
+                <button type="button" id="btn-exportar-plana" class="viewer-btn eg-espacio">Imagen plana (PNG)</button>
+            </section>
+
+            <p id="estado-mensaje" class="eg-estado" role="status" aria-live="polite"></p>
+        </aside>
+
+        <!-- CENTRO: el dibujo -->
+        <main class="viewer-main">
+            <div id="lienzo-superficie">
+                <canvas id="lienzo-plano"></canvas>
+                <div id="lienzo-interior" class="hidden"></div>
+            </div>
+            <div class="eg-vistas" role="group" aria-label="Vista">
+                <button type="button" data-vista="plana" class="active">Plana</button>
+                <button type="button" data-vista="interior">Desde adentro</button>
+            </div>
+            <p id="ayuda-vista" class="eg-ayuda"></p>
+        </main>
+
+        <!-- DERECHA: herramientas y capas -->
+        <aside class="viewer-sidebar" id="sidebar-right">
+
+            <section class="viewer-group">
+                <h3 class="sidebar-section-title">Herramientas</h3>
+                <div class="eg-fila eg-fila-3">
+                    <button type="button" class="viewer-btn active-item" data-herramienta="lapiz">Lápiz</button>
+                    <button type="button" class="viewer-btn" data-herramienta="recta">Recta</button>
+                    <button type="button" class="viewer-btn" data-herramienta="goma">Goma</button>
+                </div>
+
+                <label class="eg-campo eg-campo-color">
+                    <span class="eg-etiqueta">Color</span>
+                    <input type="color" id="input-color" value="#141414">
+                    <span id="valor-color" class="eg-valor">#141414</span>
+                </label>
+
+                <label class="eg-campo">
+                    <span class="eg-etiqueta">Grosor</span>
+                    <input type="range" id="input-grosor" min="1" max="40" value="4">
+                    <span id="valor-grosor" class="eg-valor">4 px</span>
+                </label>
+
+                <div class="eg-fila eg-espacio">
+                    <button type="button" id="btn-deshacer" class="viewer-btn" title="Ctrl+Z">Deshacer</button>
+                    <button type="button" id="btn-rehacer" class="viewer-btn" title="Ctrl+Y">Rehacer</button>
+                </div>
+            </section>
+
+            <section class="viewer-group">
+                <h3 class="sidebar-section-title">Capas</h3>
+                <div id="lista-capas" class="eg-capas"></div>
+                <div class="eg-fila eg-espacio">
+                    <button type="button" id="btn-agregar-capa" class="viewer-btn">Agregar</button>
+                    <button type="button" id="btn-borrar-capa" class="viewer-btn">Borrar</button>
+                </div>
+            </section>
+        </aside>
+
+    </div>
+
+    <a href="../raumlab/index.html#recursos" class="rc-back-link">
+        <img src="../raumlab/flecha_derecha_ui.png" alt="" class="back-arrow-img">
+        VOLVER
+    </a>
+
+    <footer class="rc-footer">
+        <div class="rc-footer-rule"></div>
+        <p class="rc-footer-copyright">© 2026 raumlab<br>Rosario, Argentina</p>
+    </footer>
+
+    <script src="../raumlab/raumlab-chrome.js"></script>
+    <script src="../raumlab/raumlab-search.js"></script>
+    <script type="module" src="js/estereo-graf.js"></script>
+</body>
+</html>
