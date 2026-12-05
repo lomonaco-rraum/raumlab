@@ -702,8 +702,13 @@ function reiniciar() {
     $('btn-quitar-fondo').classList.add('hidden');
 }
 
+// Ajustes de la pestaña Espacial (superficie de dibujo). Esta pestaña no los
+// usa, pero los conserva para que guardar acá no los borre del proyecto.
+let espacialGuardado = null;
+
 function documentoVacio() {
     reiniciar();
+    espacialGuardado = null;
     const capa = crearCapa();
     estado.capas.push(capa);
     estado.capaActivaId = capa.id;
@@ -733,6 +738,7 @@ $('btn-guardar').addEventListener('click', () => {
         })),
         fondo: estado.fondo
     };
+    if (espacialGuardado) datos.espacial = espacialGuardado;
     descargar(new Blob([JSON.stringify(datos)], { type: 'application/json' }), `${nombreArchivo()}.egr`);
     mensaje('Proyecto guardado.');
 });
@@ -748,6 +754,7 @@ $('input-abrir').addEventListener('change', async (e) => {
             return;
         }
         reiniciar();
+        espacialGuardado = datos.espacial || null;
         datos.capas.forEach((c) => {
             const capa = crearCapa(c.nombre);
             capa.visible = c.visible !== false;

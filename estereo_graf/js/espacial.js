@@ -30,6 +30,19 @@ const TINTA = '#141414';
 
 /* ---------------------------------------------------------------- estado */
 
+// Superficies curvas, en metros. El cilindro tiene el eje vertical y se
+// apoya en el piso. La traza es una curva a mano alzada dibujada sobre un
+// plano fundamental y extruida perpendicular a él (normal); sobre Planta se
+// levanta desde el plano (haciaArriba), sobre Frente/Lateral se extiende
+// mitad hacia cada lado.
+function superficiesPorDefecto() {
+    return {
+        cilindro: { radio: 2, altura: 3, x: 0, z: 0 },
+        esfera: { radio: 2, x: 0, y: 1.5, z: 0 },
+        traza: { puntos: null, normal: null, altura: 3, haciaArriba: true }
+    };
+}
+
 const estado = {
     herramienta: 'lapiz',
     color: TINTA,
@@ -37,6 +50,9 @@ const estado = {
     plano: 'frente',     // frente | lateral | planta
     desplazamiento: 0,   // m, a lo largo de la normal del plano
     giro: 0,             // grados, alrededor del eje vertical
+    superficie: 'plano', // plano | cilindro | esfera | traza
+    ...superficiesPorDefecto(),
+    armandoTraza: false, // true mientras se dibuja la curva de la traza
     piso: true,
     figura: true,
     entorno: true,
@@ -222,6 +238,128 @@ function actualizarPlano() {
     if (estado.plano === 'planta') guia.position.set(0, estado.desplazamiento, 0);
     else guia.position.set(0, 1.5, 0).addScaledVector(normal, estado.desplazamiento);
     planoMatematico.setFromNormalAndCoplanarPoint(normal, guia.position);
+}
+
+/* ------------------------------------------------- superficies curvas */
+
+// Mismo tratamiento visual que el plano guía: velo muy tenue + líneas cada
+// 0,5 m (o cada 15° en la esfera). No se exportan.
+const MAT_RELLENO = new THREE.MeshBasicMaterial({ color: 0x141414, transparent: true, opacity: 0.06, side: THREE.DoubleSide, depthWrite: false });
+const MAT_LINEAS = new THREE.LineBasicMaterial({ color: 0x141414, transparent: true, opacity: 0.22, depthWrite: false });
+const guiaCurva = new THREE.Group();
+escena.add(guiaCurva);
+let superficieMalla = null; // la malla contra la que se proyecta el trazo
+
+function segmentos(arr) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+    return new THREE.LineSegments(g, MAT_LINEAS);
+}
+
+// Valores 0, 0.5, 1 … hasta el máximo (incluido).
+function cada(paso, desde, hasta) {
+    const v = [];
+    for (let x = desde; x < hasta - 1e-6; x += paso) v.push(x);
+    v.push(hasta);
+    return v;
+}
+
+function construirCilindro({ radio, altura, x, z }) {
+    const malla = new THREE.Mesh(new THREE.CylinderGeometry(radio, radio, altura, 96, 1, true), MAT_RELLENO);
+    malla.position.set(x, altura / 2, z);
+    const l = [];
+    const punto = (a, y) => [x + radio * Math.sin(a), y, z + radio * Math.cos(a)];
+    for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * 2 * Math.PI;
+        l.push(...punto(a, 0), ...punto(a, altura));
+    }
+    cada(0.5, 0, altura).forEach((y) => {
+        for (let i = 0; i < 96; i++) {
+            l.push(...punto((i / 96) * 2 * Math.PI, y), ...punto(((i + 1) / 96) * 2 * Math.PI, y));
+        }
+    });
+    return [malla, segmentos(l)];
+}
+
+function construirEsfera({ radio, x, y, z }) {
+    const malla = new THREE.Mesh(new THREE.SphereGeometry(radio, 96, 48), MAT_RELLENO);
+    malla.position.set(x, y, z);
+    const l = [];
+    const punto = (lon, lat) => [
+        x + radio * Math.cos(lat) * Math.sin(lon),
+        y + radio * Math.sin(lat),
+        z + radio * Math.cos(lat) * Math.cos(lon)
+    ];
+    for (let k = 0; k < 24; k++) {          // meridianos cada 15°
+        const lon = k * 15 * GRADO;
+        for (let i = 0; i < 36; i++) {
+            l.push(...punto(lon, (-90 + i * 5) * GRADO), ...punto(lon, (-85 + i * 5) * GRADO));
+        }
+    }
+    for (let lat = -75; lat <= 75; lat += 15) { // paralelos cada 15°
+        for (let i = 0; i < 72; i++) {
+            l.push(...punto(i * 5 * GRADO, lat * GRADO), ...punto((i + 1) * 5 * GRADO, lat * GRADO));
+        }
+    }
+    return [malla, segmentos(l)];
+}
+
+function limitesTraza(t) {
+    return t.haciaArriba ? [0, t.altura] : [-t.altura / 2, t.altura / 2];
+}
+
+function construirCinta(t) {
+    const n = new THREE.Vector3(...t.normal);
+    const [lo, hi] = limitesTraza(t);
+    const pts = t.puntos.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
+    const en = (p, h) => p.clone().addScaledVector(n, h).toArray();
+
+    const pos = [];
+    const idx = [];
+    pts.forEach((p) => pos.push(...en(p, lo), ...en(p, hi)));
+    for (let i = 0; i < pts.length - 1; i++) {
+        const a = 2 * i;
+        idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    const malla = new THREE.Mesh(g, MAT_RELLENO);
+
+    // Líneas: la curva repetida cada 0,5 m de altura y generatrices cada
+    // ~0,25 m a lo largo de la curva.
+    const l = [];
+    cada(0.5, lo, hi).forEach((h) => {
+        for (let i = 0; i < pts.length - 1; i++) l.push(...en(pts[i], h), ...en(pts[i + 1], h));
+    });
+    let recorrido = 0.25;
+    pts.forEach((p, i) => {
+        if (i > 0) recorrido += p.distanceTo(pts[i - 1]);
+        if (recorrido >= 0.25 || i === pts.length - 1) {
+            l.push(...en(p, lo), ...en(p, hi));
+            recorrido = 0;
+        }
+    });
+    return [malla, segmentos(l)];
+}
+
+function reconstruirSuperficie() {
+    guiaCurva.children.forEach((o) => o.geometry.dispose());
+    guiaCurva.clear();
+    superficieMalla = null;
+
+    let partes = null;
+    if (estado.superficie === 'cilindro') partes = construirCilindro(estado.cilindro);
+    else if (estado.superficie === 'esfera') partes = construirEsfera(estado.esfera);
+    else if (estado.superficie === 'traza' && estado.traza.puntos && !estado.armandoTraza) partes = construirCinta(estado.traza);
+    if (partes) {
+        guiaCurva.add(...partes);
+        superficieMalla = partes[0];
+        guiaCurva.updateMatrixWorld(true);
+    }
+    // El plano se ve cuando es la superficie, o mientras es la base de la
+    // curva de la traza.
+    guia.visible = estado.superficie === 'plano' || (estado.superficie === 'traza' && !superficieMalla);
 }
 
 /* ------------------------------------------------------------- mensajes */
@@ -439,24 +577,110 @@ let punteroDibujo = null;
 let trazoActual = null;   // lápiz o recta en curso
 let mallaActual = null;
 let actualizacionPendiente = false;
+let inicioRecta = null;   // { x, y, presion } en pantalla, para la recta
 
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
 
-function rayoDesde(e) {
+function rayoDesde(x, y) {
     const r = renderer.domElement.getBoundingClientRect();
-    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camara);
 }
 
-function puntoEnPlano(e) {
-    rayoDesde(e);
+const presionDe = (e) => Math.round((e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 0.5) * 100) / 100;
+
+function interseccionPlano(x, y) {
+    rayoDesde(x, y);
     // Plano casi de canto (o la cámara parada sobre él): el punto quedaría
     // en cualquier lado, mejor no dibujar.
     if (Math.abs(raycaster.ray.direction.dot(planoMatematico.normal)) < 0.03) return null;
     const p = raycaster.ray.intersectPlane(planoMatematico, new THREE.Vector3());
     if (!p || p.distanceTo(raycaster.ray.origin) < 0.05) return null;
-    const presion = e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 0.5;
-    return [r4(p.x), r4(p.y), r4(p.z), Math.round(presion * 100) / 100];
+    return p;
+}
+
+// Punto de la superficie de dibujo bajo el puntero. En las curvas cae en la
+// cara más cercana a la vista (desde afuera, la de afuera; desde adentro,
+// la de adentro).
+function puntoEn(x, y, presion) {
+    let p = null;
+    if (superficieMalla) {
+        rayoDesde(x, y);
+        const hit = raycaster.intersectObject(superficieMalla, false).find((h) => h.distance > 0.05);
+        p = hit ? hit.point : null;
+    } else if (estado.superficie === 'plano') {
+        p = interseccionPlano(x, y);
+    }
+    return p ? [r4(p.x), r4(p.y), r4(p.z), presion] : null;
+}
+
+// Recta sobre una superficie curva: se muestrea el segmento en pantalla y
+// cada muestra se proyecta, así la línea sigue la curvatura. Si sale de la
+// superficie, la recta llega hasta el borde.
+function rectaSobreSuperficie(inicio, x, y) {
+    const pts = [];
+    const N = 48;
+    for (let i = 0; i <= N; i++) {
+        const t = i / N;
+        const p = puntoEn(inicio.x + (x - inicio.x) * t, inicio.y + (y - inicio.y) * t, inicio.presion);
+        if (!p) {
+            if (pts.length) break;
+            continue;
+        }
+        pts.push(p);
+    }
+    return pts;
+}
+
+/* ------------------------------------------- curva de la traza (base) */
+
+let curvaTraza = null;   // puntos THREE.Vector3 mientras se dibuja
+let lineaTraza = null;
+
+function empezarCurvaTraza(p) {
+    curvaTraza = [p];
+    lineaTraza = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(curvaTraza),
+        new THREE.LineBasicMaterial({ color: 0x141414 })
+    );
+    escena.add(lineaTraza);
+}
+
+function extenderCurvaTraza(p) {
+    if (p.distanceTo(curvaTraza[curvaTraza.length - 1]) < 0.01) return;
+    curvaTraza.push(p);
+    lineaTraza.geometry.dispose();
+    lineaTraza.geometry = new THREE.BufferGeometry().setFromPoints(curvaTraza);
+}
+
+function descartarCurvaTraza() {
+    if (lineaTraza) {
+        escena.remove(lineaTraza);
+        lineaTraza.geometry.dispose();
+        lineaTraza.material.dispose();
+    }
+    lineaTraza = null;
+    curvaTraza = null;
+}
+
+function cerrarCurvaTraza() {
+    const pts = curvaTraza;
+    descartarCurvaTraza();
+    let largo = 0;
+    for (let i = 1; i < pts.length; i++) largo += pts[i].distanceTo(pts[i - 1]);
+    if (pts.length < 3 || largo < 0.2) {
+        mensaje('La curva es muy corta: dibujala de nuevo.');
+        return;
+    }
+    // Remuestreo parejo (cada ~3 cm), suavizado por la spline.
+    const n = Math.min(400, Math.max(8, Math.round(largo / 0.03)));
+    const parejos = new THREE.CatmullRomCurve3(pts).getSpacedPoints(n);
+    estado.traza.puntos = parejos.map((p) => [r4(p.x), r4(p.y), r4(p.z)]);
+    estado.traza.normal = planoMatematico.normal.toArray().map(r4);
+    estado.traza.haciaArriba = estado.plano === 'planta';
+    estado.armandoTraza = false;
+    sincronizarSuperficie();
+    mensaje('Superficie lista: ya podés dibujar sobre ella.');
 }
 
 function refrescarMallaActual() {
@@ -503,7 +727,7 @@ function confirmarTrazo() {
 
 // Goma: borra el trazo entero que toca (de capas visibles).
 function borrarBajo(e) {
-    rayoDesde(e);
+    rayoDesde(e.clientX, e.clientY);
     const objetivos = estado.capas.filter((c) => c.visible).flatMap((c) => c.grupo.children);
     const hit = raycaster.intersectObjects(objetivos, false)[0];
     if (!hit) return;
@@ -521,10 +745,24 @@ lienzo.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'touch' && punteros.size >= 2) {
         // Dos dedos: los maneja OrbitControls (girar y acercar).
         descartarTrazoActual();
+        descartarCurvaTraza();
         punteroDibujo = null;
         return;
     }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    // Dibujando la curva de la traza: el trazo no va a ninguna capa.
+    if (estado.armandoTraza) {
+        const p = interseccionPlano(e.clientX, e.clientY);
+        if (!p) {
+            mensaje('El plano está de canto: girá la vista o cambiá de plano.');
+            return;
+        }
+        punteroDibujo = e.pointerId;
+        lienzo.setPointerCapture(e.pointerId);
+        empezarCurvaTraza(p);
+        return;
+    }
 
     const capa = capaActiva();
     if (!capa) return;
@@ -536,30 +774,46 @@ lienzo.addEventListener('pointerdown', (e) => {
     lienzo.setPointerCapture(e.pointerId);
 
     if (estado.herramienta === 'goma') { borrarBajo(e); return; }
-    const p = puntoEnPlano(e);
+    const p = puntoEn(e.clientX, e.clientY, presionDe(e));
     if (!p) {
-        mensaje('El plano de dibujo está de canto: girá la vista o cambiá de plano.');
+        mensaje(estado.superficie === 'plano'
+            ? 'El plano de dibujo está de canto: girá la vista o cambiá de plano.'
+            : 'Empezá el trazo sobre la superficie de dibujo.');
         punteroDibujo = null;
         return;
     }
+    inicioRecta = { x: e.clientX, y: e.clientY, presion: p[3] };
     empezarTrazo(p);
 });
 
 lienzo.addEventListener('pointermove', (e) => {
     if (e.pointerId !== punteroDibujo) return;
+    if (curvaTraza) {
+        const eventos = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+        (eventos.length ? eventos : [e]).forEach((ev) => {
+            const p = interseccionPlano(ev.clientX, ev.clientY);
+            if (p) extenderCurvaTraza(p);
+        });
+        return;
+    }
     if (estado.herramienta === 'goma') { borrarBajo(e); return; }
     if (!trazoActual) return;
 
     if (trazoActual.herramienta === 'recta') {
-        const p = puntoEnPlano(e);
-        if (!p) return;
-        trazoActual.puntos = [trazoActual.puntos[0], p];
+        if (superficieMalla) {
+            const pts = rectaSobreSuperficie(inicioRecta, e.clientX, e.clientY);
+            if (pts.length) trazoActual.puntos = pts;
+        } else {
+            const p = puntoEn(e.clientX, e.clientY, inicioRecta.presion);
+            if (!p) return;
+            trazoActual.puntos = [trazoActual.puntos[0], p];
+        }
         refrescarMallaActual();
         return;
     }
     const eventos = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
     (eventos.length ? eventos : [e]).forEach((ev) => {
-        const p = puntoEnPlano(ev);
+        const p = puntoEn(ev.clientX, ev.clientY, presionDe(ev));
         if (!p) return;
         const u = trazoActual.puntos[trazoActual.puntos.length - 1];
         if (Math.hypot(p[0] - u[0], p[1] - u[1], p[2] - u[2]) < 0.004) return;
@@ -572,7 +826,8 @@ function soltar(e) {
     punteros.delete(e.pointerId);
     if (e.pointerId !== punteroDibujo) return;
     punteroDibujo = null;
-    if (trazoActual) confirmarTrazo();
+    if (curvaTraza) cerrarCurvaTraza();
+    else if (trazoActual) confirmarTrazo();
 }
 lienzo.addEventListener('pointerup', soltar);
 lienzo.addEventListener('pointercancel', (e) => {
@@ -580,6 +835,7 @@ lienzo.addEventListener('pointercancel', (e) => {
     if (e.pointerId === punteroDibujo) {
         punteroDibujo = null;
         descartarTrazoActual();
+        descartarCurvaTraza();
     }
 });
 
@@ -606,18 +862,69 @@ $('input-grosor').addEventListener('input', (e) => {
     $('valor-grosor').textContent = `${e.target.value} mm`;
 });
 
+/* ------------------------------------------------ superficie de dibujo */
+
+const fmtMetros = (v) => `${Number(v).toFixed(2)} m`;
+
+// Pone todos los controles de la superficie de acuerdo con el estado, y
+// reconstruye plano y superficie. Se usa al cambiar algo y al abrir.
+function sincronizarSuperficie() {
+    // Traza sin curva: lo primero es dibujarla.
+    if (estado.superficie === 'traza' && !estado.traza.puntos) estado.armandoTraza = true;
+    if (estado.superficie !== 'traza') estado.armandoTraza = false;
+
+    document.querySelectorAll('[data-superficie]').forEach((x) =>
+        x.classList.toggle('active-item', x.dataset.superficie === estado.superficie));
+    document.querySelectorAll('[data-plano]').forEach((x) =>
+        x.classList.toggle('active-item', x.dataset.plano === estado.plano));
+
+    const armando = estado.superficie === 'traza' && estado.armandoTraza;
+    $('panel-plano').classList.toggle('hidden', !(estado.superficie === 'plano' || armando));
+    $('nota-plano-base').classList.toggle('hidden', !armando);
+    $('panel-cilindro').classList.toggle('hidden', estado.superficie !== 'cilindro');
+    $('panel-esfera').classList.toggle('hidden', estado.superficie !== 'esfera');
+    $('panel-traza').classList.toggle('hidden', !(estado.superficie === 'traza' && !armando));
+
+    $('etiqueta-desplazamiento').textContent = estado.plano === 'planta' ? 'Altura' : 'Posición';
+    $('input-desplazamiento').value = estado.desplazamiento;
+    $('valor-desplazamiento').textContent = fmtMetros(estado.desplazamiento);
+    $('input-giro').value = estado.giro;
+    $('valor-giro').textContent = `${estado.giro}°`;
+    document.querySelectorAll('[data-param]').forEach((input) => {
+        const [grupo, clave] = input.dataset.param.split('.');
+        input.value = estado[grupo][clave];
+        document.querySelector(`[data-valor="${input.dataset.param}"]`).textContent = fmtMetros(estado[grupo][clave]);
+    });
+
+    actualizarPlano();
+    reconstruirSuperficie();
+    if (armando) mensaje('Dibujá a mano alzada la curva de la traza sobre el plano.', true);
+}
+
+document.querySelectorAll('[data-superficie]').forEach((b) => {
+    b.addEventListener('click', () => {
+        descartarCurvaTraza();
+        estado.superficie = b.dataset.superficie;
+        if (estado.superficie !== 'traza' || estado.traza.puntos) mensaje('');
+        sincronizarSuperficie();
+    });
+});
+
+$('btn-trazar-curva').addEventListener('click', () => {
+    estado.armandoTraza = true;
+    sincronizarSuperficie();
+});
+
 document.querySelectorAll('[data-plano]').forEach((b) => {
     b.addEventListener('click', () => {
         estado.plano = b.dataset.plano;
-        document.querySelectorAll('[data-plano]').forEach((x) => x.classList.toggle('active-item', x === b));
-        $('etiqueta-desplazamiento').textContent = estado.plano === 'planta' ? 'Altura' : 'Posición';
-        actualizarPlano();
+        sincronizarSuperficie();
     });
 });
 
 $('input-desplazamiento').addEventListener('input', (e) => {
     estado.desplazamiento = Number(e.target.value);
-    $('valor-desplazamiento').textContent = `${estado.desplazamiento.toFixed(2)} m`;
+    $('valor-desplazamiento').textContent = fmtMetros(estado.desplazamiento);
     actualizarPlano();
 });
 
@@ -625,6 +932,15 @@ $('input-giro').addEventListener('input', (e) => {
     estado.giro = Number(e.target.value);
     $('valor-giro').textContent = `${estado.giro}°`;
     actualizarPlano();
+});
+
+document.querySelectorAll('[data-param]').forEach((input) => {
+    input.addEventListener('input', () => {
+        const [grupo, clave] = input.dataset.param.split('.');
+        estado[grupo][clave] = Number(input.value);
+        document.querySelector(`[data-valor="${input.dataset.param}"]`).textContent = fmtMetros(input.value);
+        reconstruirSuperficie();
+    });
 });
 
 function alternar(boton, clave) {
@@ -717,9 +1033,42 @@ async function documentoVacio() {
     estado.capas.push(capa);
     estado.capaActivaId = capa.id;
     $('input-nombre').value = '';
+    aplicarAjustesEspaciales(null);
     renderListaCapas();
     actualizarBotonesHistorial();
     await aplicarFondo(null);
+}
+
+// Ajustes de la superficie de dibujo guardados en el .egr (clave
+// "espacial"); null = los de fábrica.
+function aplicarAjustesEspaciales(a) {
+    descartarCurvaTraza();
+    const def = superficiesPorDefecto();
+    const p = (a && a.plano) || {};
+    estado.superficie = ['plano', 'cilindro', 'esfera', 'traza'].includes(a?.superficie) ? a.superficie : 'plano';
+    estado.plano = ['frente', 'lateral', 'planta'].includes(p.plano) ? p.plano : 'frente';
+    estado.desplazamiento = Number.isFinite(p.desplazamiento) ? p.desplazamiento : 0;
+    estado.giro = Number.isFinite(p.giro) ? p.giro : 0;
+    estado.cilindro = { ...def.cilindro, ...(a?.cilindro || {}) };
+    estado.esfera = { ...def.esfera, ...(a?.esfera || {}) };
+    estado.traza = { ...def.traza, ...(a?.traza || {}) };
+    if (!Array.isArray(estado.traza.puntos) || estado.traza.puntos.length < 2 || !Array.isArray(estado.traza.normal)) {
+        estado.traza.puntos = null;
+        estado.traza.normal = null;
+    }
+    estado.armandoTraza = false;
+    mensaje('');
+    sincronizarSuperficie();
+}
+
+function ajustesEspaciales() {
+    return {
+        superficie: estado.superficie,
+        plano: { plano: estado.plano, desplazamiento: estado.desplazamiento, giro: estado.giro },
+        cilindro: estado.cilindro,
+        esfera: estado.esfera,
+        traza: estado.traza
+    };
 }
 
 $('btn-nuevo').addEventListener('click', () => {
@@ -735,7 +1084,8 @@ $('btn-guardar').addEventListener('click', () => {
         modo: 'espacial', // solo informativo: las tres pestañas abren cualquier .egr
         nombre: $('input-nombre').value.trim(),
         capas: estado.capas.map((c) => ({ nombre: c.nombre, visible: c.visible, trazos: c.trazos })),
-        fondo: estado.fondo
+        fondo: estado.fondo,
+        espacial: ajustesEspaciales()
     };
     descargar(new Blob([JSON.stringify(datos)], { type: 'application/json' }), `${nombreArchivo()}.egr`);
     mensaje('Proyecto guardado.');
@@ -765,6 +1115,7 @@ $('input-abrir').addEventListener('change', async (e) => {
         if (!estado.capas.length) estado.capas.push(crearCapa());
         estado.capaActivaId = estado.capas[estado.capas.length - 1].id;
         $('input-nombre').value = datos.nombre || archivo.name.replace(/\.egr$/i, '');
+        aplicarAjustesEspaciales(datos.espacial || null);
         renderListaCapas();
         actualizarBotonesHistorial();
         await aplicarFondo(datos.fondo && datos.fondo.dataURL ? datos.fondo : null);
@@ -845,7 +1196,6 @@ function animar() {
 
 /* ---------------------------------------------------------------- inicio */
 
-actualizarPlano();
 aplicarVisibilidadEscena();
 documentoVacio();
 animar();

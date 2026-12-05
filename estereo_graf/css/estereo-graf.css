@@ -25,6 +25,25 @@
     margin-top: 8px;
 }
 
+/* Selector de superficie (Espacial): 2 × 2, para que "Cilindro" entre
+   sin achicar la letra. */
+.eg-grilla-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+.eg-grilla-2 .viewer-btn {
+    margin: 0;
+}
+
+.eg-panel {
+    margin-top: 6px;
+}
+/* "Centro X" no entra en 56px. */
+.eg-panel .eg-etiqueta {
+    flex-basis: 64px;
+}
+
 .eg-campo {
     display: flex;
     align-items: center;

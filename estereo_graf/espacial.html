@@ -163,22 +163,88 @@
             </section>
 
             <section class="viewer-group">
-                <h3 class="sidebar-section-title">Plano de dibujo</h3>
-                <div class="eg-fila eg-fila-3">
-                    <button type="button" class="viewer-btn active-item" data-plano="frente">Frente</button>
-                    <button type="button" class="viewer-btn" data-plano="lateral">Lateral</button>
-                    <button type="button" class="viewer-btn" data-plano="planta">Planta</button>
+                <h3 class="sidebar-section-title">Superficie de dibujo</h3>
+                <div class="eg-grilla-2">
+                    <button type="button" class="viewer-btn active-item" data-superficie="plano">Plano</button>
+                    <button type="button" class="viewer-btn" data-superficie="cilindro">Cilindro</button>
+                    <button type="button" class="viewer-btn" data-superficie="esfera">Esfera</button>
+                    <button type="button" class="viewer-btn" data-superficie="traza" title="Una curva a mano alzada que se levanta como superficie">Traza</button>
                 </div>
-                <label class="eg-campo">
-                    <span class="eg-etiqueta" id="etiqueta-desplazamiento">Posición</span>
-                    <input type="range" id="input-desplazamiento" min="-5" max="5" step="0.05" value="0">
-                    <span id="valor-desplazamiento" class="eg-valor">0.00 m</span>
-                </label>
-                <label class="eg-campo">
-                    <span class="eg-etiqueta">Giro</span>
-                    <input type="range" id="input-giro" min="-180" max="180" step="5" value="0">
-                    <span id="valor-giro" class="eg-valor">0°</span>
-                </label>
+
+                <!-- Plano (y plano base de la traza mientras se dibuja la curva) -->
+                <div id="panel-plano" class="eg-panel">
+                    <p id="nota-plano-base" class="eg-nota hidden">Dibujá la curva a mano alzada sobre este plano; la superficie se levanta perpendicular a él.</p>
+                    <div class="eg-fila eg-fila-3 eg-espacio">
+                        <button type="button" class="viewer-btn active-item" data-plano="frente">Frente</button>
+                        <button type="button" class="viewer-btn" data-plano="lateral">Lateral</button>
+                        <button type="button" class="viewer-btn" data-plano="planta">Planta</button>
+                    </div>
+                    <label class="eg-campo">
+                        <span class="eg-etiqueta" id="etiqueta-desplazamiento">Posición</span>
+                        <input type="range" id="input-desplazamiento" min="-5" max="5" step="0.05" value="0">
+                        <span id="valor-desplazamiento" class="eg-valor">0.00 m</span>
+                    </label>
+                    <label class="eg-campo">
+                        <span class="eg-etiqueta">Giro</span>
+                        <input type="range" id="input-giro" min="-180" max="180" step="5" value="0">
+                        <span id="valor-giro" class="eg-valor">0°</span>
+                    </label>
+                </div>
+
+                <div id="panel-cilindro" class="eg-panel hidden">
+                    <label class="eg-campo">
+                        <span class="eg-etiqueta">Radio</span>
+                        <input type="range" data-param="cilindro.radio" min="0.2" max="6" step="0.05">
+                        <span data-valor="cilindro.radio" class="eg-valor"></span>
+                    </label>
+                    <label class="eg-campo">
+                        <span class="eg-etiqueta">Altura</span>
+                        <input type="range" data-param="cilindro.altura" min="0.2" max="8" step="0.1">
+                        <span data-valor="cilindro.altura" class="eg-valor"></span>
+                    </label>
+                    <label class="eg-campo">
+                        <span class="eg-etiqueta">Centro X</span>
+                        <input type="range" data-param="cilindro.x" min="-5" max="5" step="0.05">
+                        <span data-valor="cilindro.x" class="eg-valor"></span>
+                    </label>
+                    <label class="eg-campo">
+                        <span class="eg-etiqueta">Centro Z</span>
+                        <input type="range" data-param="cilindro.z" min="-5" max="5" step="0.05">
+                        <span data-valor="cilindro.z" class="eg-valor"></span>
+                    </label>
+                </div>
+
+                <div id="panel-esfera" class="eg-panel hidden">
+                    <label class="eg-campo">
+                        <span class="eg-etiqueta">Radio</span>
+                        <input type="range" data-param="esfera.radio" min="0.2" max="6" step="0.05">
+                        <span data-valor="esfera.radio" class="eg-valor"></span>
+                    </label>
+                    <label class="eg-campo">
+                        <span class="eg-etiqueta">Centro X</span>
+                        <input type="range" data-param="esfera.x" min="-5" max="5" step="0.05">
+                        <span data-valor="esfera.x" class="eg-valor"></span>
+                    </label>
+                    <label class="eg-campo">
+                        <span class="eg-etiqueta">Centro Y</span>
+                        <input type="range" data-param="esfera.y" min="-2" max="6" step="0.05">
+                        <span data-valor="esfera.y" class="eg-valor"></span>
+                    </label>
+                    <label class="eg-campo">
+                        <span class="eg-etiqueta">Centro Z</span>
+                        <input type="range" data-param="esfera.z" min="-5" max="5" step="0.05">
+                        <span data-valor="esfera.z" class="eg-valor"></span>
+                    </label>
+                </div>
+
+                <div id="panel-traza" class="eg-panel hidden">
+                    <label class="eg-campo">
+                        <span class="eg-etiqueta">Altura</span>
+                        <input type="range" data-param="traza.altura" min="0.2" max="8" step="0.1">
+                        <span data-valor="traza.altura" class="eg-valor"></span>
+                    </label>
+                    <button type="button" id="btn-trazar-curva" class="viewer-btn eg-espacio">Trazar otra curva</button>
+                </div>
             </section>
 
             <section class="viewer-group">
