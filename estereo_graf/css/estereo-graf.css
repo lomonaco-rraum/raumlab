@@ -230,6 +230,13 @@
     display: block;
 }
 
+/* Espacial: el canvas de Three.js ocupa toda la superficie. */
+.eg-escena > canvas {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+}
+
 #lienzo-interior {
     position: absolute;
     inset: 0;

@@ -1,0 +1,851 @@
+/* ==========================================================================
+   estereo_GRAF — DIBUJO ESPACIAL (espacial.js)
+
+   Se dibuja sobre un PLANO GUÍA (Frente / Lateral / Planta) que se desplaza
+   y gira: el puntero se proyecta sobre ese plano y ahí cae el trazo. Girando
+   la vista y cambiando de plano se construye en 3D. Cada trazo es un TUBO
+   en metros (tubo.js), como los GLB "Trazo en el aire".
+
+   Proyecto: el mismo .egr que Mapa de cubos y Equirrectangular. Las capas
+   son compartidas; cada capa puede tener trazos de entorno (direcciones,
+   dibujados en las otras pestañas) y trazos espaciales (tipo: 'espacial',
+   puntos = [x, y, z, presión] en metros). Acá se editan solo los
+   espaciales; los de entorno se muestran como fondo 360° (junto con la
+   imagen de fondo del proyecto) y se conservan al guardar.
+   ========================================================================== */
+
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { geometriaTubo } from './tubo.js';
+import { crearProyeccionEqui } from './proyecciones.js';
+import { cargarImagen, crearDibujante, dibujarFondo, esEspacial, factorPresion, tipoDeFondo } from './trazos2d.js';
+
+const $ = (id) => document.getElementById(id);
+const ES_MOVIL = window.matchMedia('(max-width: 768px)').matches
+    || /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);
+const TACTIL = ES_MOVIL || matchMedia('(pointer: coarse)').matches;
+const GRADO = Math.PI / 180;
+const TINTA = '#141414';
+
+/* ---------------------------------------------------------------- estado */
+
+const estado = {
+    herramienta: 'lapiz',
+    color: TINTA,
+    grosor: 12,          // diámetro del tubo en mm
+    plano: 'frente',     // frente | lateral | planta
+    desplazamiento: 0,   // m, a lo largo de la normal del plano
+    giro: 0,             // grados, alrededor del eje vertical
+    piso: true,
+    figura: true,
+    entorno: true,
+    capas: [],
+    capaActivaId: null,
+    fondo: null          // { dataURL, tipo } — compartido con las otras pestañas
+};
+
+let historial = [];
+let rehacerPila = [];
+let contadorCapas = 0;
+const mallas = new WeakMap(); // trazo → THREE.Mesh
+
+/* ----------------------------------------------------------------- escena */
+
+const superficie = $('lienzo-superficie');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+superficie.appendChild(renderer.domElement);
+
+const escena = new THREE.Scene();
+const FONDO_NEUTRO = new THREE.Color(0xFAFAFA);
+escena.background = FONDO_NEUTRO;
+
+const camara = new THREE.PerspectiveCamera(50, 1, 0.01, 2000);
+camara.position.set(0, 1.6, 4.5);
+
+const controles = new OrbitControls(camara, renderer.domElement);
+controles.target.set(0, 1.2, 0);
+controles.enableDamping = true;
+controles.dampingFactor = 0.08;
+// El clic izquierdo (y un dedo) dibuja: la vista se mueve con el derecho
+// (girar), la rueda (acercar), el clic de la rueda (desplazar) y dos dedos.
+controles.mouseButtons = { LEFT: -1, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
+controles.touches = { ONE: -1, TWO: THREE.TOUCH.DOLLY_ROTATE };
+controles.update();
+
+escena.add(new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 1.1));
+const luz = new THREE.DirectionalLight(0xffffff, 1.4);
+luz.position.set(3, 6, 4);
+escena.add(luz);
+
+// Piso: grilla de 1 m.
+const piso = new THREE.GridHelper(20, 20, 0x8c8c8c, 0xcfcfcf);
+escena.add(piso);
+
+// Figura humana de escala (1,70 m), solo de referencia: no se exporta.
+const figura = new THREE.Group();
+{
+    const mat = new THREE.MeshStandardMaterial({ color: 0x8f8f8f, transparent: true, opacity: 0.35, depthWrite: false });
+    const pierna = new THREE.CapsuleGeometry(0.07, 0.72, 4, 10);
+    [-0.1, 0.1].forEach((x) => {
+        const m = new THREE.Mesh(pierna, mat);
+        m.position.set(x, 0.43, 0);
+        figura.add(m);
+    });
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.42, 4, 12), mat);
+    torso.position.y = 1.2;
+    figura.add(torso);
+    const brazo = new THREE.CapsuleGeometry(0.05, 0.58, 4, 8);
+    [-0.25, 0.25].forEach((x) => {
+        const m = new THREE.Mesh(brazo, mat);
+        m.position.set(x, 1.12, 0);
+        figura.add(m);
+    });
+    const cabeza = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), mat);
+    cabeza.position.y = 1.59;
+    figura.add(cabeza);
+    figura.position.set(1.4, 0, 0.6);
+}
+escena.add(figura);
+
+/* ------------------------------------------------------- entorno 360° */
+
+// Esfera enorme que acompaña a la cámara (está "en el infinito"). Mismo
+// criterio de lon/lat que la vista desde adentro de las otras pestañas,
+// así el entorno queda orientado igual.
+const PEQUI = crearProyeccionEqui(512);
+const entornoCanvas = document.createElement('canvas');
+entornoCanvas.width = PEQUI.W;
+entornoCanvas.height = PEQUI.H;
+const texturaEntorno = new THREE.CanvasTexture(entornoCanvas);
+texturaEntorno.flipY = false;
+texturaEntorno.wrapS = THREE.RepeatWrapping;
+texturaEntorno.generateMipmaps = false;
+texturaEntorno.minFilter = THREE.LinearFilter;
+
+const esferaEntorno = new THREE.Mesh(
+    new THREE.SphereGeometry(900, 48, 24),
+    new THREE.ShaderMaterial({
+        uniforms: { tEqui: { value: texturaEntorno } },
+        vertexShader: /* glsl */`
+            varying vec3 vDir;
+            void main() {
+                vDir = position;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+        `,
+        fragmentShader: /* glsl */`
+            uniform sampler2D tEqui;
+            varying vec3 vDir;
+            void main() {
+                vec3 d = normalize(vDir);
+                float lon = atan(d.x, -d.z);
+                float lat = asin(clamp(d.y, -1.0, 1.0));
+                gl_FragColor = texture2D(tEqui, vec2(lon / 6.28318530718 + 0.5, 0.5 - lat / 3.14159265359));
+            }
+        `,
+        side: THREE.BackSide,
+        depthWrite: false
+    })
+);
+esferaEntorno.renderOrder = -1;
+esferaEntorno.frustumCulled = false;
+escena.add(esferaEntorno);
+
+const dibujanteEntorno = crearDibujante(PEQUI, 512 / 1024);
+let imagenFondo = null;
+
+function reconstruirEntorno() {
+    const ctx = entornoCanvas.getContext('2d');
+    ctx.clearRect(0, 0, PEQUI.W, PEQUI.H);
+    PEQUI.rellenarPapel(ctx, '#ffffff');
+    if (imagenFondo && estado.fondo) dibujarFondo(ctx, imagenFondo, estado.fondo.tipo, PEQUI);
+    // Cada capa por separado, como en las otras pestañas: la goma de una
+    // capa no borra lo de las demás.
+    estado.capas.forEach((capa) => {
+        if (!capa.visible) return;
+        const c = document.createElement('canvas');
+        c.width = PEQUI.W;
+        c.height = PEQUI.H;
+        const cc = c.getContext('2d');
+        capa.trazos.forEach((t) => dibujanteEntorno.dibujarTrazo(cc, t));
+        ctx.drawImage(c, 0, 0);
+    });
+    texturaEntorno.needsUpdate = true;
+}
+
+function aplicarVisibilidadEscena() {
+    piso.visible = estado.piso;
+    figura.visible = estado.figura;
+    esferaEntorno.visible = estado.entorno;
+    escena.background = estado.entorno ? null : FONDO_NEUTRO;
+}
+
+/* ------------------------------------------------------------ plano guía */
+
+const guia = new THREE.Group();
+{
+    const lado = 4, paso = 0.5;
+    guia.add(new THREE.Mesh(
+        new THREE.PlaneGeometry(lado, lado),
+        new THREE.MeshBasicMaterial({ color: 0x141414, transparent: true, opacity: 0.06, side: THREE.DoubleSide, depthWrite: false })
+    ));
+    const lineas = [];
+    for (let v = -lado / 2; v <= lado / 2 + 1e-6; v += paso) {
+        lineas.push(-lado / 2, v, 0, lado / 2, v, 0, v, -lado / 2, 0, v, lado / 2, 0);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(lineas, 3));
+    guia.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x141414, transparent: true, opacity: 0.22, depthWrite: false })));
+    const borde = new THREE.LineLoop(
+        new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(-lado / 2, -lado / 2, 0), new THREE.Vector3(lado / 2, -lado / 2, 0),
+            new THREE.Vector3(lado / 2, lado / 2, 0), new THREE.Vector3(-lado / 2, lado / 2, 0)
+        ]),
+        new THREE.LineBasicMaterial({ color: 0x141414, transparent: true, opacity: 0.6 })
+    );
+    guia.add(borde);
+}
+escena.add(guia);
+
+const planoMatematico = new THREE.Plane();
+
+function actualizarPlano() {
+    const base = new THREE.Quaternion();
+    if (estado.plano === 'lateral') base.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+    else if (estado.plano === 'planta') base.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+    const giro = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), estado.giro * GRADO);
+    guia.quaternion.copy(giro.multiply(base));
+
+    const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(guia.quaternion);
+    if (estado.plano === 'planta') guia.position.set(0, estado.desplazamiento, 0);
+    else guia.position.set(0, 1.5, 0).addScaledVector(normal, estado.desplazamiento);
+    planoMatematico.setFromNormalAndCoplanarPoint(normal, guia.position);
+}
+
+/* ------------------------------------------------------------- mensajes */
+
+let timerMensaje = null;
+function mensaje(texto, persistente = false) {
+    const el = $('estado-mensaje');
+    el.textContent = texto;
+    clearTimeout(timerMensaje);
+    if (!persistente && texto) timerMensaje = setTimeout(() => { el.textContent = ''; }, 4000);
+}
+
+/* ------------------------------------------------------------ materiales */
+
+const materiales = new Map();
+function material(color) {
+    if (!materiales.has(color)) {
+        materiales.set(color, new THREE.MeshStandardMaterial({
+            color, roughness: 0.75, metalness: 0, side: THREE.DoubleSide
+        }));
+    }
+    return materiales.get(color);
+}
+
+function radiosDe(trazo) {
+    return trazo.puntos.map((p) => (trazo.grosor / 2000) * factorPresion(p[3]));
+}
+
+function crearMalla(trazo) {
+    const m = new THREE.Mesh(geometriaTubo(trazo.puntos, radiosDe(trazo)), material(trazo.color));
+    m.userData.trazo = trazo;
+    mallas.set(trazo, m);
+    return m;
+}
+
+function quitarMalla(trazo) {
+    const m = mallas.get(trazo);
+    if (!m) return;
+    m.parent?.remove(m);
+    m.geometry.dispose();
+    mallas.delete(trazo);
+}
+
+/* ----------------------------------------------------------------- capas */
+
+function crearCapa(nombre) {
+    contadorCapas += 1;
+    const grupo = new THREE.Group();
+    escena.add(grupo);
+    return {
+        id: `capa-${Date.now()}-${contadorCapas}`,
+        nombre: nombre || `Capa ${contadorCapas}`,
+        visible: true,
+        trazos: [],
+        grupo
+    };
+}
+
+const capaActiva = () => estado.capas.find((c) => c.id === estado.capaActivaId) || null;
+const capaPorId = (id) => estado.capas.find((c) => c.id === id) || null;
+
+const ICONO_OJO = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
+const ICONO_OJO_TACHADO = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 20L20 4"/></svg>`;
+
+function renombrarCapa(capa, fila, botonNombre) {
+    const campo = document.createElement('input');
+    campo.type = 'text';
+    campo.className = 'eg-capa-campo';
+    campo.value = capa.nombre;
+    campo.setAttribute('aria-label', 'Nombre de la capa');
+    let terminado = false;
+    const terminar = (guardar) => {
+        if (terminado) return;
+        terminado = true;
+        const nuevo = campo.value.trim();
+        if (guardar && nuevo) capa.nombre = nuevo;
+        renderListaCapas();
+    };
+    campo.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); terminar(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); terminar(false); }
+    });
+    campo.addEventListener('blur', () => terminar(true));
+    fila.replaceChild(campo, botonNombre);
+    campo.focus();
+    campo.select();
+}
+
+function renderListaCapas() {
+    const lista = $('lista-capas');
+    lista.innerHTML = '';
+    [...estado.capas].reverse().forEach((capa) => {
+        const fila = document.createElement('div');
+        fila.className = 'eg-capa' + (capa.id === estado.capaActivaId ? ' activa' : '');
+
+        const nombre = document.createElement('button');
+        nombre.type = 'button';
+        nombre.className = 'eg-capa-nombre';
+        nombre.textContent = capa.nombre;
+        nombre.title = 'Clic: dibujar en esta capa · doble clic: cambiar el nombre';
+        nombre.addEventListener('click', () => {
+            estado.capaActivaId = capa.id;
+            lista.querySelectorAll('.eg-capa').forEach((f) => f.classList.toggle('activa', f === fila));
+        });
+        nombre.addEventListener('dblclick', () => renombrarCapa(capa, fila, nombre));
+
+        const ver = document.createElement('button');
+        ver.type = 'button';
+        ver.className = 'eg-capa-ver';
+        ver.innerHTML = capa.visible ? ICONO_OJO : ICONO_OJO_TACHADO;
+        ver.setAttribute('aria-label', capa.visible ? 'Ocultar capa' : 'Mostrar capa');
+        ver.title = capa.visible ? 'Ocultar capa' : 'Mostrar capa';
+        ver.setAttribute('aria-pressed', String(capa.visible));
+        ver.addEventListener('click', () => {
+            capa.visible = !capa.visible;
+            capa.grupo.visible = capa.visible;
+            renderListaCapas();
+            reconstruirEntorno();
+        });
+
+        fila.append(nombre, ver);
+        lista.appendChild(fila);
+    });
+    $('btn-borrar-capa').disabled = estado.capas.length <= 1;
+}
+
+$('btn-agregar-capa').addEventListener('click', () => {
+    const capa = crearCapa();
+    estado.capas.push(capa);
+    estado.capaActivaId = capa.id;
+    renderListaCapas();
+});
+
+$('btn-borrar-capa').addEventListener('click', () => {
+    const capa = capaActiva();
+    if (!capa || estado.capas.length <= 1) return;
+    if (capa.trazos.length && !window.confirm(`¿Borrar "${capa.nombre}" con todo lo dibujado en ella (también lo dibujado en Mapa de cubos o Equirrectangular)?`)) return;
+    capa.trazos.forEach(quitarMalla);
+    escena.remove(capa.grupo);
+    estado.capas = estado.capas.filter((c) => c !== capa);
+    historial = historial.filter((a) => a.capaId !== capa.id);
+    rehacerPila = rehacerPila.filter((a) => a.capaId !== capa.id);
+    estado.capaActivaId = estado.capas[estado.capas.length - 1].id;
+    renderListaCapas();
+    actualizarBotonesHistorial();
+    reconstruirEntorno();
+});
+
+/* ------------------------------------------------------ deshacer/rehacer */
+
+function actualizarBotonesHistorial() {
+    $('btn-deshacer').disabled = historial.length === 0;
+    $('btn-rehacer').disabled = rehacerPila.length === 0;
+}
+
+function registrar(accion) {
+    historial.push(accion);
+    if (historial.length > 200) historial.shift();
+    rehacerPila = [];
+    actualizarBotonesHistorial();
+}
+
+function agregarTrazo(capa, trazo, indice = capa.trazos.length) {
+    capa.trazos.splice(indice, 0, trazo);
+    capa.grupo.add(crearMalla(trazo));
+}
+
+function sacarTrazo(capa, trazo) {
+    const i = capa.trazos.indexOf(trazo);
+    if (i >= 0) capa.trazos.splice(i, 1);
+    quitarMalla(trazo);
+    return i;
+}
+
+function deshacer() {
+    const a = historial.pop();
+    if (!a) return;
+    const capa = capaPorId(a.capaId);
+    if (capa) {
+        if (a.tipo === 'agregar') sacarTrazo(capa, a.trazo);
+        else agregarTrazo(capa, a.trazo, Math.min(a.indice, capa.trazos.length));
+    }
+    rehacerPila.push(a);
+    actualizarBotonesHistorial();
+}
+
+function rehacer() {
+    const a = rehacerPila.pop();
+    if (!a) return;
+    const capa = capaPorId(a.capaId);
+    if (capa) {
+        if (a.tipo === 'agregar') agregarTrazo(capa, a.trazo);
+        else sacarTrazo(capa, a.trazo);
+    }
+    historial.push(a);
+    actualizarBotonesHistorial();
+}
+
+$('btn-deshacer').addEventListener('click', deshacer);
+$('btn-rehacer').addEventListener('click', rehacer);
+document.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    if (e.target.matches('input[type="text"]')) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) { e.preventDefault(); deshacer(); }
+    else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); rehacer(); }
+});
+
+/* --------------------------------------------------------------- dibujar */
+
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const punteros = new Set();
+let punteroDibujo = null;
+let trazoActual = null;   // lápiz o recta en curso
+let mallaActual = null;
+let actualizacionPendiente = false;
+
+const r4 = (x) => Math.round(x * 1e4) / 1e4;
+
+function rayoDesde(e) {
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camara);
+}
+
+function puntoEnPlano(e) {
+    rayoDesde(e);
+    // Plano casi de canto (o la cámara parada sobre él): el punto quedaría
+    // en cualquier lado, mejor no dibujar.
+    if (Math.abs(raycaster.ray.direction.dot(planoMatematico.normal)) < 0.03) return null;
+    const p = raycaster.ray.intersectPlane(planoMatematico, new THREE.Vector3());
+    if (!p || p.distanceTo(raycaster.ray.origin) < 0.05) return null;
+    const presion = e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 0.5;
+    return [r4(p.x), r4(p.y), r4(p.z), Math.round(presion * 100) / 100];
+}
+
+function refrescarMallaActual() {
+    if (actualizacionPendiente) return;
+    actualizacionPendiente = true;
+    requestAnimationFrame(() => {
+        actualizacionPendiente = false;
+        if (!trazoActual || !mallaActual) return;
+        mallaActual.geometry.dispose();
+        mallaActual.geometry = geometriaTubo(trazoActual.puntos, radiosDe(trazoActual));
+    });
+}
+
+function empezarTrazo(p) {
+    trazoActual = {
+        tipo: 'espacial',
+        herramienta: estado.herramienta,
+        color: estado.color,
+        grosor: estado.grosor,
+        puntos: [p]
+    };
+    mallaActual = new THREE.Mesh(geometriaTubo(trazoActual.puntos, radiosDe(trazoActual)), material(estado.color));
+    escena.add(mallaActual);
+}
+
+function descartarTrazoActual() {
+    if (mallaActual) {
+        escena.remove(mallaActual);
+        mallaActual.geometry.dispose();
+    }
+    mallaActual = null;
+    trazoActual = null;
+}
+
+function confirmarTrazo() {
+    const capa = capaActiva();
+    const trazo = trazoActual;
+    descartarTrazoActual();
+    if (!capa || !trazo) return;
+    if (trazo.herramienta === 'recta' && trazo.puntos.length < 2) return;
+    agregarTrazo(capa, trazo);
+    registrar({ tipo: 'agregar', capaId: capa.id, trazo });
+}
+
+// Goma: borra el trazo entero que toca (de capas visibles).
+function borrarBajo(e) {
+    rayoDesde(e);
+    const objetivos = estado.capas.filter((c) => c.visible).flatMap((c) => c.grupo.children);
+    const hit = raycaster.intersectObjects(objetivos, false)[0];
+    if (!hit) return;
+    const trazo = hit.object.userData.trazo;
+    const capa = estado.capas.find((c) => c.trazos.includes(trazo));
+    if (!capa) return;
+    const indice = sacarTrazo(capa, trazo);
+    registrar({ tipo: 'borrar', capaId: capa.id, trazo, indice });
+}
+
+const lienzo = renderer.domElement;
+
+lienzo.addEventListener('pointerdown', (e) => {
+    punteros.add(e.pointerId);
+    if (e.pointerType === 'touch' && punteros.size >= 2) {
+        // Dos dedos: los maneja OrbitControls (girar y acercar).
+        descartarTrazoActual();
+        punteroDibujo = null;
+        return;
+    }
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    const capa = capaActiva();
+    if (!capa) return;
+    if (!capa.visible) {
+        mensaje('La capa activa está oculta: mostrala para dibujar en ella.');
+        return;
+    }
+    punteroDibujo = e.pointerId;
+    lienzo.setPointerCapture(e.pointerId);
+
+    if (estado.herramienta === 'goma') { borrarBajo(e); return; }
+    const p = puntoEnPlano(e);
+    if (!p) {
+        mensaje('El plano de dibujo está de canto: girá la vista o cambiá de plano.');
+        punteroDibujo = null;
+        return;
+    }
+    empezarTrazo(p);
+});
+
+lienzo.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== punteroDibujo) return;
+    if (estado.herramienta === 'goma') { borrarBajo(e); return; }
+    if (!trazoActual) return;
+
+    if (trazoActual.herramienta === 'recta') {
+        const p = puntoEnPlano(e);
+        if (!p) return;
+        trazoActual.puntos = [trazoActual.puntos[0], p];
+        refrescarMallaActual();
+        return;
+    }
+    const eventos = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    (eventos.length ? eventos : [e]).forEach((ev) => {
+        const p = puntoEnPlano(ev);
+        if (!p) return;
+        const u = trazoActual.puntos[trazoActual.puntos.length - 1];
+        if (Math.hypot(p[0] - u[0], p[1] - u[1], p[2] - u[2]) < 0.004) return;
+        trazoActual.puntos.push(p);
+    });
+    refrescarMallaActual();
+});
+
+function soltar(e) {
+    punteros.delete(e.pointerId);
+    if (e.pointerId !== punteroDibujo) return;
+    punteroDibujo = null;
+    if (trazoActual) confirmarTrazo();
+}
+lienzo.addEventListener('pointerup', soltar);
+lienzo.addEventListener('pointercancel', (e) => {
+    punteros.delete(e.pointerId);
+    if (e.pointerId === punteroDibujo) {
+        punteroDibujo = null;
+        descartarTrazoActual();
+    }
+});
+
+$('ayuda-vista').textContent = TACTIL
+    ? 'Un dedo dibuja · dos dedos giran y acercan'
+    : 'Clic derecho: girar · rueda: acercar · clic de la rueda: desplazar';
+
+/* --------------------------------------------------------- herramientas */
+
+document.querySelectorAll('[data-herramienta]').forEach((b) => {
+    b.addEventListener('click', () => {
+        estado.herramienta = b.dataset.herramienta;
+        document.querySelectorAll('[data-herramienta]').forEach((x) => x.classList.toggle('active-item', x === b));
+    });
+});
+
+$('input-color').addEventListener('input', (e) => {
+    estado.color = e.target.value;
+    $('valor-color').textContent = e.target.value.toUpperCase();
+});
+
+$('input-grosor').addEventListener('input', (e) => {
+    estado.grosor = Number(e.target.value);
+    $('valor-grosor').textContent = `${e.target.value} mm`;
+});
+
+document.querySelectorAll('[data-plano]').forEach((b) => {
+    b.addEventListener('click', () => {
+        estado.plano = b.dataset.plano;
+        document.querySelectorAll('[data-plano]').forEach((x) => x.classList.toggle('active-item', x === b));
+        $('etiqueta-desplazamiento').textContent = estado.plano === 'planta' ? 'Altura' : 'Posición';
+        actualizarPlano();
+    });
+});
+
+$('input-desplazamiento').addEventListener('input', (e) => {
+    estado.desplazamiento = Number(e.target.value);
+    $('valor-desplazamiento').textContent = `${estado.desplazamiento.toFixed(2)} m`;
+    actualizarPlano();
+});
+
+$('input-giro').addEventListener('input', (e) => {
+    estado.giro = Number(e.target.value);
+    $('valor-giro').textContent = `${estado.giro}°`;
+    actualizarPlano();
+});
+
+function alternar(boton, clave) {
+    boton.addEventListener('click', () => {
+        estado[clave] = !estado[clave];
+        boton.classList.toggle('active-item', estado[clave]);
+        boton.setAttribute('aria-pressed', String(estado[clave]));
+        aplicarVisibilidadEscena();
+    });
+}
+alternar($('btn-piso'), 'piso');
+alternar($('btn-figura'), 'figura');
+alternar($('btn-entorno'), 'entorno');
+
+/* ---------------------------------------------------------------- fondo */
+
+function leerComoDataURL(archivo) {
+    return new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(r.result);
+        r.onerror = reject;
+        r.readAsDataURL(archivo);
+    });
+}
+
+async function aplicarFondo(fondo) {
+    imagenFondo = fondo ? await cargarImagen(fondo.dataURL) : null;
+    estado.fondo = fondo;
+    $('btn-quitar-fondo').classList.toggle('hidden', !fondo);
+    reconstruirEntorno();
+}
+
+$('input-fondo').addEventListener('change', async (e) => {
+    const archivo = e.target.files[0];
+    e.target.value = '';
+    if (!archivo) return;
+    try {
+        const dataURL = await leerComoDataURL(archivo);
+        const img = await cargarImagen(dataURL);
+        const tipo = tipoDeFondo(img);
+        if (!tipo) {
+            mensaje(`El fondo tiene que ser un mapa de cubos (4:3) o un equirrectangular (2:1). Esta imagen es ${img.width}×${img.height}.`);
+            return;
+        }
+        mensaje('Cargando el entorno…', true);
+        await new Promise((r) => setTimeout(r, 30));
+        await aplicarFondo({ dataURL, tipo });
+        mensaje('Entorno cargado.');
+    } catch (err) {
+        console.error(err);
+        mensaje('No se pudo leer la imagen.');
+    }
+});
+
+$('btn-quitar-fondo').addEventListener('click', () => aplicarFondo(null));
+
+/* ------------------------------------------------------- archivo (.egr) */
+
+function nombreArchivo() {
+    const n = $('input-nombre').value.trim();
+    return (n || 'estereo_graf').replace(/[\\/:*?"<>|]+/g, '_');
+}
+
+function descargar(blob, nombre) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = nombre;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function reiniciar() {
+    estado.capas.forEach((c) => {
+        c.trazos.forEach(quitarMalla);
+        escena.remove(c.grupo);
+    });
+    estado.capas = [];
+    contadorCapas = 0;
+    historial = [];
+    rehacerPila = [];
+    descartarTrazoActual();
+}
+
+async function documentoVacio() {
+    reiniciar();
+    const capa = crearCapa();
+    estado.capas.push(capa);
+    estado.capaActivaId = capa.id;
+    $('input-nombre').value = '';
+    renderListaCapas();
+    actualizarBotonesHistorial();
+    await aplicarFondo(null);
+}
+
+$('btn-nuevo').addEventListener('click', () => {
+    const hayAlgo = estado.capas.some((c) => c.trazos.length) || estado.fondo;
+    if (hayAlgo && !window.confirm('¿Empezar un proyecto nuevo? Se pierde lo que no hayas guardado.')) return;
+    documentoVacio();
+});
+
+$('btn-guardar').addEventListener('click', () => {
+    const datos = {
+        formato: 'estereo_GRAF',
+        version: 1,
+        modo: 'espacial', // solo informativo: las tres pestañas abren cualquier .egr
+        nombre: $('input-nombre').value.trim(),
+        capas: estado.capas.map((c) => ({ nombre: c.nombre, visible: c.visible, trazos: c.trazos })),
+        fondo: estado.fondo
+    };
+    descargar(new Blob([JSON.stringify(datos)], { type: 'application/json' }), `${nombreArchivo()}.egr`);
+    mensaje('Proyecto guardado.');
+});
+
+$('input-abrir').addEventListener('change', async (e) => {
+    const archivo = e.target.files[0];
+    e.target.value = '';
+    if (!archivo) return;
+    try {
+        const datos = JSON.parse(await archivo.text());
+        if (datos.formato !== 'estereo_GRAF' || !Array.isArray(datos.capas)) {
+            mensaje('Ese archivo no es un proyecto de estereo_GRAF.');
+            return;
+        }
+        reiniciar();
+        datos.capas.forEach((c) => {
+            const capa = crearCapa(c.nombre);
+            capa.visible = c.visible !== false;
+            capa.grupo.visible = capa.visible;
+            (Array.isArray(c.trazos) ? c.trazos : []).forEach((t) => {
+                capa.trazos.push(t);
+                if (esEspacial(t)) capa.grupo.add(crearMalla(t));
+            });
+            estado.capas.push(capa);
+        });
+        if (!estado.capas.length) estado.capas.push(crearCapa());
+        estado.capaActivaId = estado.capas[estado.capas.length - 1].id;
+        $('input-nombre').value = datos.nombre || archivo.name.replace(/\.egr$/i, '');
+        renderListaCapas();
+        actualizarBotonesHistorial();
+        await aplicarFondo(datos.fondo && datos.fondo.dataURL ? datos.fondo : null);
+        mensaje('Proyecto abierto.');
+    } catch (err) {
+        console.error(err);
+        mensaje('No se pudo abrir el archivo.');
+    }
+});
+
+/* ------------------------------------------------------- exportar (GLB) */
+
+// Mismo criterio que tus GLB: un nodo por trazo ("trazo_1", ...), agrupado
+// por capa, en metros, material "tinta" mate de dos caras. Piso, figura,
+// plano guía y entorno no se exportan.
+$('btn-exportar-glb').addEventListener('click', () => {
+    const raiz = new THREE.Group();
+    raiz.name = nombreArchivo();
+    const matsExport = new Map();
+    const matExport = (color) => {
+        if (!matsExport.has(color)) {
+            const m = new THREE.MeshStandardMaterial({ color, roughness: 0.75, metalness: 0, side: THREE.DoubleSide });
+            m.name = color.toLowerCase() === TINTA ? 'tinta' : `tinta_${color.replace('#', '')}`;
+            matsExport.set(color, m);
+        }
+        return matsExport.get(color);
+    };
+    let n = 0;
+    estado.capas.forEach((capa) => {
+        if (!capa.visible) return;
+        const espaciales = capa.trazos.filter(esEspacial);
+        if (!espaciales.length) return;
+        const g = new THREE.Group();
+        g.name = capa.nombre;
+        espaciales.forEach((t) => {
+            n += 1;
+            const m = new THREE.Mesh(mallas.get(t).geometry, matExport(t.color));
+            m.name = `trazo_${n}`;
+            g.add(m);
+        });
+        raiz.add(g);
+    });
+    if (!n) {
+        mensaje('No hay trazos espaciales visibles para exportar.');
+        return;
+    }
+    new GLTFExporter().parse(
+        raiz,
+        (glb) => {
+            descargar(new Blob([glb], { type: 'model/gltf-binary' }), `${nombreArchivo()}.glb`);
+            mensaje(`GLB exportado (${n} trazo${n === 1 ? '' : 's'}).`);
+        },
+        (err) => {
+            console.error(err);
+            mensaje('No se pudo exportar el GLB.');
+        },
+        { binary: true }
+    );
+});
+
+/* ----------------------------------------------------------- render loop */
+
+function ajustarTamano() {
+    const w = superficie.clientWidth, h = superficie.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h);
+    camara.aspect = w / h;
+    camara.updateProjectionMatrix();
+}
+new ResizeObserver(ajustarTamano).observe(superficie);
+
+function animar() {
+    requestAnimationFrame(animar);
+    controles.update();
+    esferaEntorno.position.copy(camara.position);
+    renderer.render(escena, camara);
+}
+
+/* ---------------------------------------------------------------- inicio */
+
+actualizarPlano();
+aplicarVisibilidadEscena();
+documentoVacio();
+animar();

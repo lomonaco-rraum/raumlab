@@ -20,6 +20,7 @@
 
 import { angulo, arcosGrilla } from './cubo.js';
 import { crearProyeccionCubo, crearProyeccionEqui, reproyectar } from './proyecciones.js';
+import { cargarImagen, crearDibujante, dibujarFondo, tipoDeFondo } from './trazos2d.js';
 import { crearVistaInterior } from './vistaInterior.js';
 
 const ES_MOVIL = window.matchMedia('(max-width: 768px)').matches
@@ -163,33 +164,9 @@ function refrescar() {
 
 /* ---------------------------------------------------------------- trazos */
 
-// Presión real solo con lápiz de tablet; mouse y dedo usan 0.5 (= grosor
-// elegido tal cual).
-function factorPresion(p) {
-    return 0.25 + 1.5 * p;
-}
-
-function dibujarSegmento(ctx, a, b, trazo) {
-    ctx.lineWidth = Math.max(0.6, trazo.grosor * ESCALA * factorPresion((a[3] + b[3]) / 2));
-    P.dibujarArco(ctx, [a[0], a[1], a[2]], [b[0], b[1], b[2]]);
-}
-
-function prepararContexto(ctx, trazo) {
-    ctx.globalCompositeOperation = trazo.herramienta === 'goma' ? 'destination-out' : 'source-over';
-    ctx.strokeStyle = trazo.color;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-}
-
-function dibujarTrazo(ctx, trazo) {
-    const pts = trazo.puntos;
-    if (!pts.length) return;
-    ctx.save();
-    prepararContexto(ctx, trazo);
-    if (pts.length === 1) dibujarSegmento(ctx, pts[0], pts[0], trazo);
-    for (let i = 1; i < pts.length; i++) dibujarSegmento(ctx, pts[i - 1], pts[i], trazo);
-    ctx.restore();
-}
+// Cómo se pinta cada trazo: compartido con Espacial (trazos2d.js). Los
+// trazos espaciales de la misma capa se ignoran acá, pero se conservan.
+const { dibujarSegmento, prepararContexto, dibujarTrazo } = crearDibujante(P, ESCALA);
 
 function rasterizarCapa(capa) {
     const ctx = capa.canvas.getContext('2d');
@@ -646,15 +623,6 @@ if ($('btn-meridianos')) alternar($('btn-meridianos'), 'meridianos');
 
 /* ---------------------------------------------------------------- fondo */
 
-function cargarImagen(src) {
-    return new Promise((resolve, reject) => {
-        const img = new Image();
-        img.onload = () => resolve(img);
-        img.onerror = reject;
-        img.src = src;
-    });
-}
-
 function leerComoDataURL(archivo) {
     return new Promise((resolve, reject) => {
         const r = new FileReader();
@@ -665,42 +633,15 @@ function leerComoDataURL(archivo) {
 }
 
 // La imagen de fondo puede venir en cualquiera de las dos proyecciones; se
-// lleva a la de esta pestaña. Si ya coincide, alcanza con escalarla.
-function imagenAImageData(img, w, h) {
-    const c = crearCanvas(w, h);
-    const ctx = c.getContext('2d');
-    ctx.drawImage(img, 0, 0, w, h);
-    return ctx.getImageData(0, 0, w, h);
-}
-
+// lleva a la de esta pestaña (trazos2d.js).
 async function aplicarFondo(fondo) {
     const img = await cargarImagen(fondo.dataURL);
     const ctx = fondoCanvas.getContext('2d');
     ctx.clearRect(0, 0, W, H);
-    if (fondo.tipo === P.id || (fondo.tipo === 'cruz' && P.id === 'cubo')) {
-        ctx.drawImage(img, 0, 0, W, H);
-        // En la cruz, las celdas vacías de la imagen no se usan.
-        if (P.id === 'cubo') {
-            ctx.globalCompositeOperation = 'destination-in';
-            P.rellenarPapel(ctx, '#000');
-            ctx.globalCompositeOperation = 'source-over';
-        }
-    } else {
-        // Origen en su propio tamaño (con tope, para no explotar la memoria).
-        const sOrigen = Math.min(Math.round(img.width / 4), 2048);
-        const origen = fondo.tipo === 'cruz' ? crearProyeccionCubo(sOrigen) : crearProyeccionEqui(sOrigen);
-        ctx.drawImage(reproyectar(imagenAImageData(img, origen.W, origen.H), origen, P), 0, 0);
-    }
+    dibujarFondo(ctx, img, fondo.tipo, P);
     estado.fondo = fondo;
     $('btn-quitar-fondo').classList.remove('hidden');
     refrescar();
-}
-
-function tipoDeFondo(img) {
-    const r = img.width / img.height;
-    if (Math.abs(r - 4 / 3) < 0.03) return 'cruz';
-    if (Math.abs(r - 2) < 0.03) return 'equi';
-    return null;
 }
 
 $('input-fondo').addEventListener('change', async (e) => {
