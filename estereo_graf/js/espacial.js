@@ -19,7 +19,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { geometriaCinta, geometriaTubo } from './tubo.js';
 import { crearProyeccionEqui } from './proyecciones.js';
-import { cargarImagen, crearDibujante, dibujarFondo, esEspacial, factorPresion, tipoDeFondo } from './trazos2d.js';
+import { cargarImagen, crearDibujante, dibujarFondo, esEspacial, factorPresion, prepararImagenes, tipoDeFondo } from './trazos2d.js';
 
 const $ = (id) => document.getElementById(id);
 const ES_MOVIL = window.matchMedia('(max-width: 768px)').matches
@@ -1182,6 +1182,8 @@ $('input-abrir').addEventListener('change', async (e) => {
         aplicarAjustesEspaciales(datos.espacial || null);
         renderListaCapas();
         actualizarBotonesHistorial();
+        // Las imágenes insertadas en las otras pestañas van al entorno 360°.
+        await prepararImagenes(estado.capas);
         await aplicarFondo(datos.fondo && datos.fondo.dataURL ? datos.fondo : null);
         mensaje('Proyecto abierto.');
     } catch (err) {

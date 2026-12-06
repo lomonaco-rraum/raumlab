@@ -20,7 +20,10 @@
 
 import { angulo, arcosGrilla } from './cubo.js';
 import { crearProyeccionCubo, crearProyeccionEqui, reproyectar } from './proyecciones.js';
-import { cargarImagen, crearDibujante, dibujarFondo, opacidadDe, tipoDeFondo } from './trazos2d.js';
+import {
+    baseImagen, cargarImagen, crearDibujante, dibujarFondo, direccionEnImagen, esImagen, opacidadDe,
+    prepararImagenes, tipoDeFondo, uvEnImagen
+} from './trazos2d.js';
 import { crearVistaInterior } from './vistaInterior.js';
 
 const ES_MOVIL = window.matchMedia('(max-width: 768px)').matches
@@ -172,7 +175,7 @@ function refrescar() {
 
 // Cómo se pinta cada trazo: compartido con Espacial (trazos2d.js). Los
 // trazos espaciales de la misma capa se ignoran acá, pero se conservan.
-const { dibujarSegmento, prepararContexto, dibujarTrazo, enVivo } = crearDibujante(P, ESCALA);
+const { dibujarSegmento, prepararContexto, dibujarTrazo, enVivo, borrador } = crearDibujante(P, ESCALA);
 let opacidadTemporal = 1;
 let selladorVivo = null; // pincel en curso: sella de a tramos en el temporal
 
@@ -241,6 +244,7 @@ function renderListaCapas() {
         nombre.textContent = capa.nombre;
         nombre.title = 'Clic: dibujar en esta capa · doble clic: cambiar el nombre';
         nombre.addEventListener('click', () => {
+            if (capa.id !== estado.capaActivaId) deseleccionarImagen();
             estado.capaActivaId = capa.id;
             // Solo se mueve la marca (sin rearmar la lista), así el doble
             // clic para renombrar funciona también sobre una capa no activa.
@@ -268,6 +272,7 @@ function renderListaCapas() {
 }
 
 $('btn-agregar-capa').addEventListener('click', () => {
+    deseleccionarImagen();
     const capa = crearCapa();
     estado.capas.push(capa);
     estado.capaActivaId = capa.id;
@@ -278,6 +283,7 @@ $('btn-borrar-capa').addEventListener('click', () => {
     const capa = capaActiva();
     if (!capa || estado.capas.length <= 1) return;
     if (capa.trazos.length && !window.confirm(`¿Borrar "${capa.nombre}" con todo lo dibujado en ella?`)) return;
+    deseleccionarImagen();
     estado.capas = estado.capas.filter((c) => c !== capa);
     historial = historial.filter((a) => a.capaId !== capa.id);
     rehacerPila = rehacerPila.filter((a) => a.capaId !== capa.id);
@@ -305,6 +311,7 @@ function registrarTrazo(capa, trazo) {
 function deshacer() {
     const accion = historial.pop();
     if (!accion) return;
+    deseleccionarImagen();
     const capa = estado.capas.find((c) => c.id === accion.capaId);
     if (capa) {
         const i = capa.trazos.lastIndexOf(accion.trazo);
@@ -319,6 +326,7 @@ function deshacer() {
 function rehacer() {
     const accion = rehacerPila.pop();
     if (!accion) return;
+    deseleccionarImagen();
     const capa = estado.capas.find((c) => c.id === accion.capaId);
     if (capa) {
         capa.trazos.push(accion.trazo);
@@ -427,6 +435,10 @@ function empezarDibujo(e) {
     }
     punteroDibujo = e.pointerId;
     const d = direccionDeEvento(e);
+    if (estado.herramienta === 'imagen') {
+        tomarImagen(d);
+        return;
+    }
     if (estado.herramienta === 'recta') {
         recta = d ? { a: punto(d, e), b: null } : null;
         return;
@@ -437,6 +449,11 @@ function empezarDibujo(e) {
 
 function seguirDibujo(e) {
     const d = direccionDeEvento(e);
+
+    if (estado.herramienta === 'imagen') {
+        arrastrarImagen(d);
+        return;
+    }
 
     if (estado.herramienta === 'recta') {
         if (!d) return;
@@ -470,6 +487,11 @@ function seguirDibujo(e) {
 }
 
 function terminarDibujo() {
+    if (estado.herramienta === 'imagen') {
+        arrastreImagen = null;
+        punteroDibujo = null;
+        return;
+    }
     if (estado.herramienta === 'recta') {
         if (recta && recta.b) {
             const trazo = { ...baseTrazo('recta'), puntos: [recta.a, recta.b] };
@@ -484,6 +506,194 @@ function terminarDibujo() {
     }
     punteroDibujo = null;
 }
+
+/* ------------------------------------------------------------ imágenes */
+
+// La imagen elegida se ajusta con la herramienta "imagen" (botón Ajustar):
+// clic sobre una imagen de la capa activa la elige, arrastrar la mueve
+// sobre la esfera; tamaño, giro y opacidad con los deslizadores.
+let imagenSel = null;
+let arrastreImagen = null; // última dirección del puntero mientras se arrastra
+let repintadoImagenPendiente = false;
+
+function contornoImagen() {
+    ctxTemporal.clearRect(0, 0, W, H);
+    if (imagenSel) {
+        const base = baseImagen(imagenSel);
+        const esquinas = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => direccionEnImagen(base, u, v));
+        ctxTemporal.save();
+        ctxTemporal.strokeStyle = 'rgba(20, 20, 20, 0.85)';
+        ctxTemporal.lineWidth = Math.max(1.5, 3 * ESCALA);
+        ctxTemporal.setLineDash([12 * ESCALA, 8 * ESCALA]);
+        for (let k = 0; k < 4; k++) P.dibujarArco(ctxTemporal, esquinas[k], esquinas[(k + 1) % 4]);
+        ctxTemporal.restore();
+    }
+    refrescar();
+}
+
+// Mientras se ajusta: borrador rápido en cada cuadro; 250 ms después del
+// último cambio, la versión definitiva.
+let timerImagenFinal = null;
+function repintarImagen() {
+    const item = imagenSel;
+    clearTimeout(timerImagenFinal);
+    timerImagenFinal = setTimeout(() => {
+        borrador(null);
+        const capa = estado.capas.find((c) => c.trazos.includes(item));
+        if (capa) rasterizarCapa(capa);
+        refrescar();
+    }, 250);
+    if (repintadoImagenPendiente) return;
+    repintadoImagenPendiente = true;
+    requestAnimationFrame(() => {
+        repintadoImagenPendiente = false;
+        const capa = estado.capas.find((c) => imagenSel && c.trazos.includes(imagenSel));
+        if (capa) {
+            borrador(imagenSel);
+            rasterizarCapa(capa);
+            borrador(null);
+        }
+        contornoImagen();
+    });
+}
+
+function sincronizarPanelImagen() {
+    $('panel-imagen').classList.toggle('hidden', !imagenSel);
+    if (!imagenSel) return;
+    const fijar = (id, valor, texto) => {
+        $(`input-imagen-${id}`).value = valor;
+        $(`valor-imagen-${id}`).textContent = texto;
+    };
+    fijar('tamano', imagenSel.tamano, `${Math.round(imagenSel.tamano)}°`);
+    fijar('giro', imagenSel.giro, `${Math.round(imagenSel.giro)}°`);
+    fijar('opacidad', Math.round(imagenSel.opacidad * 100), `${Math.round(imagenSel.opacidad * 100)}%`);
+}
+
+function seleccionarImagen(item) {
+    imagenSel = item;
+    sincronizarPanelImagen();
+    contornoImagen();
+}
+
+function deseleccionarImagen() {
+    if (!imagenSel) return;
+    imagenSel = null;
+    arrastreImagen = null;
+    sincronizarPanelImagen();
+    contornoImagen();
+}
+
+// Elige la imagen de más arriba de la capa activa bajo el puntero.
+function tomarImagen(d) {
+    const capa = capaActiva();
+    const item = d && capa ? [...capa.trazos].reverse().find((t) => esImagen(t) && uvEnImagen(baseImagen(t), d)) : null;
+    if (!item) {
+        deseleccionarImagen();
+        const hay = capa && capa.trazos.some(esImagen);
+        mensaje(hay ? 'Tocá una imagen de la capa activa para ajustarla.' : 'La capa activa no tiene imágenes.');
+        return;
+    }
+    if (item !== imagenSel) seleccionarImagen(item);
+    arrastreImagen = d;
+}
+
+// Rotación que lleva la dirección a hasta b, aplicada a v (Rodrigues).
+function rotarComo(a, b, v) {
+    const eje = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const s = Math.hypot(...eje);
+    if (s < 1e-9) return v;
+    const k = eje.map((x) => x / s);
+    const ang = angulo(a, b), c = Math.cos(ang), sn = Math.sin(ang);
+    const kv = k[0] * v[0] + k[1] * v[1] + k[2] * v[2];
+    const kxv = [k[1] * v[2] - k[2] * v[1], k[2] * v[0] - k[0] * v[2], k[0] * v[1] - k[1] * v[0]];
+    return [0, 1, 2].map((i) => v[i] * c + kxv[i] * sn + k[i] * kv * (1 - c));
+}
+
+function arrastrarImagen(d) {
+    if (!imagenSel || !arrastreImagen || !d) return;
+    imagenSel.centro = rotarComo(arrastreImagen, d, imagenSel.centro).map(r5);
+    arrastreImagen = d;
+    repintarImagen();
+}
+
+// Achica la imagen si es muy grande (el .egr la guarda adentro) y la deja
+// como dataURL; PNG si puede tener transparencia, JPEG si no.
+async function leerImagenParaInsertar(archivo) {
+    const original = await leerComoDataURL(archivo);
+    const img = await cargarImagen(original);
+    const MAX = 2048;
+    const k = Math.min(1, MAX / Math.max(img.width, img.height));
+    const w = Math.round(img.width * k), h = Math.round(img.height * k);
+    const conAlfa = /png|webp|gif/i.test(archivo.type);
+    if (k === 1 && /png|jpe?g/i.test(archivo.type)) return { dataURL: original, w, h };
+    const c = crearCanvas(w, h);
+    c.getContext('2d').drawImage(img, 0, 0, w, h);
+    return { dataURL: c.toDataURL(conAlfa ? 'image/png' : 'image/jpeg', 0.9), w, h };
+}
+
+$('input-imagen').addEventListener('change', async (e) => {
+    const archivo = e.target.files[0];
+    e.target.value = '';
+    if (!archivo) return;
+    const capa = capaActiva();
+    if (!capa) return;
+    if (!capa.visible) {
+        mensaje('La capa activa está oculta: mostrala para insertar la imagen.');
+        return;
+    }
+    try {
+        mensaje('Insertando la imagen…', true);
+        const { dataURL, w, h } = await leerImagenParaInsertar(archivo);
+        // Aparece hacia donde se está mirando (en la vista plana, adelante).
+        let centro = [0, 0, -1];
+        if (estado.vista === 'interior') {
+            const r = superficie.getBoundingClientRect();
+            centro = vistaInterior.direccionDePantalla(r.left + r.width / 2, r.top + r.height / 2) || centro;
+        }
+        const item = {
+            tipo: 'imagen',
+            dataURL,
+            centro: centro.map(r5),
+            tamano: 60,
+            aspecto: Math.round((h / w) * 1e4) / 1e4,
+            giro: 0,
+            opacidad: 1
+        };
+        await prepararImagenes([{ trazos: [item] }]);
+        registrarTrazo(capa, item);
+        dibujarTrazo(capa.canvas.getContext('2d'), item);
+        elegirHerramienta('imagen');
+        seleccionarImagen(item);
+        mensaje('Imagen insertada: arrastrala para ubicarla.');
+    } catch (err) {
+        console.error(err);
+        mensaje('No se pudo leer la imagen.');
+    }
+});
+
+[['tamano', (v) => v], ['giro', (v) => v], ['opacidad', (v) => v / 100]].forEach(([id, conv]) => {
+    $(`input-imagen-${id}`).addEventListener('input', (e) => {
+        if (!imagenSel) return;
+        imagenSel[id] = conv(Number(e.target.value));
+        sincronizarPanelImagen();
+        repintarImagen();
+    });
+});
+
+$('btn-quitar-imagen').addEventListener('click', () => {
+    if (!imagenSel) return;
+    const item = imagenSel;
+    const capa = estado.capas.find((c) => c.trazos.includes(item));
+    deseleccionarImagen();
+    if (!capa) return;
+    capa.trazos.splice(capa.trazos.indexOf(item), 1);
+    historial = historial.filter((a) => a.trazo !== item);
+    rehacerPila = rehacerPila.filter((a) => a.trazo !== item);
+    actualizarBotonesHistorial();
+    rasterizarCapa(capa);
+    refrescar();
+    mensaje('Imagen quitada.');
+});
 
 function datosGesto() {
     const [p1, p2] = [...punteros.values()];
@@ -628,13 +838,19 @@ document.querySelectorAll('[data-vista]').forEach((b) => b.addEventListener('cli
 
 /* --------------------------------------------------------- herramientas */
 
+// "imagen" es el botón Ajustar de la sección Imágenes: funciona como una
+// herramienta más (excluye a Lápiz, Recta y Goma).
+function elegirHerramienta(h) {
+    estado.herramienta = h;
+    document.querySelectorAll('[data-herramienta]').forEach((x) => x.classList.toggle('active-item', x.dataset.herramienta === h));
+    // La goma borra siempre igual, y ajustar no dibuja: los pinceles no aplican.
+    document.querySelectorAll('[data-pincel]').forEach((x) => { x.disabled = h === 'goma' || h === 'imagen'; });
+    if (h !== 'imagen') deseleccionarImagen();
+    else if (!imagenSel) mensaje('Tocá una imagen de la capa activa para ajustarla.');
+}
+
 document.querySelectorAll('[data-herramienta]').forEach((b) => {
-    b.addEventListener('click', () => {
-        estado.herramienta = b.dataset.herramienta;
-        document.querySelectorAll('[data-herramienta]').forEach((x) => x.classList.toggle('active-item', x === b));
-        // La goma borra siempre igual: los pinceles no aplican.
-        document.querySelectorAll('[data-pincel]').forEach((x) => { x.disabled = estado.herramienta === 'goma'; });
-    });
+    b.addEventListener('click', () => elegirHerramienta(b.dataset.herramienta));
 });
 
 document.querySelectorAll('[data-pincel]').forEach((b) => {
@@ -738,6 +954,7 @@ function descargar(blob, nombre) {
 }
 
 function reiniciar() {
+    deseleccionarImagen();
     estado.capas = [];
     contadorCapas = 0;
     historial = [];
@@ -800,6 +1017,7 @@ $('input-abrir').addEventListener('change', async (e) => {
         }
         reiniciar();
         espacialGuardado = datos.espacial || null;
+        await prepararImagenes(datos.capas.map((c) => ({ trazos: Array.isArray(c.trazos) ? c.trazos : [] })));
         datos.capas.forEach((c) => {
             const capa = crearCapa(c.nombre);
             capa.visible = c.visible !== false;

@@ -9,10 +9,217 @@
    conviven en las mismas capas del .egr; acá se ignoran.
    ========================================================================== */
 
-import { crearProyeccionCubo, crearProyeccionEqui, reproyectar } from './proyecciones.js';
-import { angulo, normalizar, slerp } from './cubo.js';
+import { crearProyeccionCubo, crearProyeccionEqui, muestrear, reproyectar } from './proyecciones.js';
+import { CARAS, IDS_CARAS, angulo, normalizar, slerp } from './cubo.js';
 
 export const esEspacial = (trazo) => trazo.tipo === 'espacial';
+export const esImagen = (trazo) => trazo.tipo === 'imagen';
+
+/* ------------------------------------------------- imágenes insertadas */
+
+// Una imagen plana pegada en la esfera: es un rectángulo plano en el espacio,
+// tangente a la esfera en la dirección "centro" (a distancia 1 de quien
+// mira). Por eso desde adentro se ve derecha, y en la plantilla aparece
+// deformada como corresponde a cada proyección.
+//   { tipo: 'imagen', dataURL, centro: [x, y, z], tamano: grados de ancho,
+//     aspecto: alto / ancho, giro: grados, opacidad: 0..1 }
+// Vive dentro de una capa, en la misma lista que los trazos (respeta el
+// orden: lo dibujado después queda encima).
+
+const imagenesListas = new Map(); // dataURL → ImageData
+
+// Hay que llamarla antes de pintar capas con imágenes (decodificar es
+// asincrónico y pintar no).
+export async function prepararImagenes(capas) {
+    const pendientes = new Set();
+    capas.forEach((c) => c.trazos.forEach((t) => {
+        if (esImagen(t) && !imagenesListas.has(t.dataURL)) pendientes.add(t.dataURL);
+    }));
+    await Promise.all([...pendientes].map(async (url) => {
+        try {
+            const img = await cargarImagen(url);
+            imagenesListas.set(url, imagenAImageData(img, img.width, img.height));
+        } catch (err) {
+            console.error(err);
+        }
+    }));
+}
+
+const cruz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const punto3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+// Centro, eje hacia la derecha (e1), eje hacia abajo (e2) y medio ancho /
+// medio alto del rectángulo sobre el plano tangente.
+export function baseImagen(item) {
+    const c = normalizar(item.centro);
+    const arriba = Math.abs(c[1]) < 0.999 ? [0, 1, 0] : [0, 0, -1];
+    const d1 = normalizar(cruz(c, arriba));
+    const d2 = cruz(c, d1);
+    const g = (item.giro || 0) * Math.PI / 180;
+    const cg = Math.cos(g), sg = Math.sin(g);
+    const e1 = [d1[0] * cg + d2[0] * sg, d1[1] * cg + d2[1] * sg, d1[2] * cg + d2[2] * sg];
+    const e2 = [d2[0] * cg - d1[0] * sg, d2[1] * cg - d1[1] * sg, d2[2] * cg - d1[2] * sg];
+    const hw = Math.tan((item.tamano * Math.PI / 180) / 2);
+    return { c, e1, e2, hw, hh: hw * item.aspecto };
+}
+
+// (u, v) en [-1, 1] de la dirección d dentro de la imagen, o null si cae afuera.
+export function uvEnImagen(base, d) {
+    const den = punto3(d, base.c);
+    if (den <= 1e-6) return null;
+    const q = [d[0] / den - base.c[0], d[1] / den - base.c[1], d[2] / den - base.c[2]];
+    const u = punto3(q, base.e1) / base.hw, v = punto3(q, base.e2) / base.hh;
+    return Math.abs(u) <= 1 && Math.abs(v) <= 1 ? [u, v] : null;
+}
+
+export function direccionEnImagen(base, u, v) {
+    return normalizar([
+        base.c[0] + u * base.hw * base.e1[0] + v * base.hh * base.e2[0],
+        base.c[1] + u * base.hw * base.e1[1] + v * base.hh * base.e2[1],
+        base.c[2] + u * base.hw * base.e1[2] + v * base.hh * base.e2[2]
+    ]);
+}
+
+// Rectángulos de la plantilla a recorrer para pintar la imagen (en la cruz,
+// uno por cara que toca; en el equirrectangular, uno que puede pasarse de
+// los bordes y se envuelve).
+function regionesImagen(P, base) {
+    const N = 24;
+    const muestras = [];
+    for (let j = 0; j <= N; j++) {
+        for (let i = 0; i <= N; i++) muestras.push(direccionEnImagen(base, -1 + 2 * i / N, -1 + 2 * j / N));
+    }
+    if (P.id === 'cubo') {
+        const porCara = new Map();
+        muestras.forEach((d) => {
+            const [x, y, minX, minY, maxX, maxY] = P.muestra(d);
+            const k = `${minX},${minY}`;
+            const r = porCara.get(k) || { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, minX, minY, maxX, maxY };
+            r.x0 = Math.min(r.x0, x); r.y0 = Math.min(r.y0, y);
+            r.x1 = Math.max(r.x1, x); r.y1 = Math.max(r.y1, y);
+            porCara.set(k, r);
+        });
+        return [...porCara.values()].map((r) => {
+            const m = Math.max(r.x1 - r.x0, r.y1 - r.y0) / N + 2;
+            return {
+                x0: Math.floor(Math.max(r.minX, r.x0 - m)), y0: Math.floor(Math.max(r.minY, r.y0 - m)),
+                x1: Math.ceil(Math.min(r.maxX + 1, r.x1 + m)), y1: Math.ceil(Math.min(r.maxY + 1, r.y1 + m)),
+                envolver: false,
+                cara: IDS_CARAS.find((id) => CARAS[id].col * P.S === r.minX && CARAS[id].fila * P.S === r.minY)
+            };
+        });
+    }
+    // Equirrectangular: x desenvuelta alrededor del centro de la imagen.
+    const [xc] = P.muestra(base.c);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    muestras.forEach((d) => {
+        let [x, y] = P.muestra(d);
+        if (x - xc > P.W / 2) x -= P.W;
+        else if (xc - x > P.W / 2) x += P.W;
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+        y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    });
+    // Si la imagen tapa un polo, ocupa todo el ancho hasta ese borde.
+    if (uvEnImagen(base, [0, 1, 0])) { y0 = 0; x0 = 0; x1 = P.W; }
+    if (uvEnImagen(base, [0, -1, 0])) { y1 = P.H; x0 = 0; x1 = P.W; }
+    const m = Math.max(x1 - x0, y1 - y0) / N + 2;
+    x0 = Math.floor(x0 - m); x1 = Math.ceil(x1 + m);
+    if (x1 - x0 > P.W) { x0 = 0; x1 = P.W; }
+    return [{ x0, y0: Math.floor(Math.max(0, y0 - m)), x1, y1: Math.ceil(Math.min(P.H, y1 + m)), envolver: true }];
+}
+
+// paso > 1: borrador (se calcula 1 de cada paso × paso píxeles y se
+// agranda), para que arrastrar y ajustar respondan rápido.
+//
+// Para cada píxel de la región: la dirección hacia la que mira (sin
+// normalizar: el cálculo de (u, v) no depende del largo), el punto donde esa
+// dirección corta el plano de la imagen, y de ahí el color. Todo con números
+// sueltos, sin crear arreglos, porque son millones de píxeles.
+function dibujarImagen(P, ctx, item, paso = 1) {
+    const fuente = imagenesListas.get(item.dataURL);
+    if (!fuente) return;
+    const b = baseImagen(item);
+    const { c, e1, e2, hw, hh } = b;
+    const [cx, cy, cz] = c;
+    const ax = e1[0] / hw, ay = e1[1] / hw, az = e1[2] / hw;
+    const bx = e2[0] / hh, by = e2[1] / hh, bz = e2[2] / hh;
+    const fw = fuente.width, fh = fuente.height;
+    const S = P.S;
+
+    regionesImagen(P, b).forEach(({ x0, y0, x1, y1, envolver, cara }) => {
+        const w = x1 - x0, h = y1 - y0;
+        if (w <= 0 || h <= 0) return;
+        const ws = Math.ceil(w / paso), hs = Math.ceil(h / paso);
+        const lienzo = document.createElement('canvas');
+        lienzo.width = ws;
+        lienzo.height = hs;
+        const lctx = lienzo.getContext('2d');
+        const salida = lctx.createImageData(ws, hs);
+        const datos = salida.data;
+
+        // Equirrectangular: seno/coseno de la longitud, una vez por columna.
+        let sinLon = null, cosLon = null;
+        if (P.id === 'equi') {
+            sinLon = new Float64Array(ws);
+            cosLon = new Float64Array(ws);
+            for (let px = 0; px < ws; px++) {
+                let X = x0 + (px + 0.5) * paso;
+                X = ((X % P.W) + P.W) % P.W;
+                const lon = (X / P.W - 0.5) * 2 * Math.PI;
+                sinLon[px] = Math.sin(lon);
+                cosLon[px] = Math.cos(lon);
+            }
+        }
+        const C = cara ? CARAS[cara] : null;
+
+        for (let py = 0; py < hs; py++) {
+            const Y = y0 + (py + 0.5) * paso;
+            let sl = 0, cl = 0, v = 0;
+            if (C) v = ((Y - C.fila * S) / S) * 2 - 1;
+            else {
+                const lat = (0.5 - Y / P.H) * Math.PI;
+                sl = Math.sin(lat);
+                cl = Math.cos(lat);
+            }
+            for (let px = 0; px < ws; px++) {
+                let dx, dy, dz;
+                if (C) {
+                    const u = ((x0 + (px + 0.5) * paso - C.col * S) / S) * 2 - 1;
+                    dx = C.N[0] + u * C.A[0] + v * C.B[0];
+                    dy = C.N[1] + u * C.A[1] + v * C.B[1];
+                    dz = C.N[2] + u * C.A[2] + v * C.B[2];
+                } else {
+                    dx = sinLon[px] * cl;
+                    dy = sl;
+                    dz = -cosLon[px] * cl;
+                }
+                const den = dx * cx + dy * cy + dz * cz;
+                if (den <= 1e-6) continue;
+                const qx = dx / den - cx, qy = dy / den - cy, qz = dz / den - cz;
+                const u2 = qx * ax + qy * ay + qz * az;
+                if (u2 < -1 || u2 > 1) continue;
+                const v2 = qx * bx + qy * by + qz * bz;
+                if (v2 < -1 || v2 > 1) continue;
+                muestrear(fuente, (u2 + 1) / 2 * fw - 0.5, (v2 + 1) / 2 * fh - 0.5, 0, 0, fw - 1, fh - 1,
+                    datos, (py * ws + px) * 4);
+            }
+        }
+        lctx.putImageData(salida, 0, 0);
+        ctx.save();
+        ctx.globalAlpha = item.opacidad ?? 1;
+        if (C) {
+            // El borrador agrandado no se tiene que pasar a la cara vecina.
+            ctx.beginPath();
+            ctx.rect(C.col * S, C.fila * S, S, S);
+            ctx.clip();
+        }
+        const dibujar = (x) => ctx.drawImage(lienzo, 0, 0, ws, hs, x, y0, ws * paso, hs * paso);
+        dibujar(x0);
+        if (envolver && x0 < 0) dibujar(x0 + P.W);
+        if (envolver && x1 > P.W) dibujar(x0 - P.W);
+        ctx.restore();
+    });
+}
 
 // Presión real solo con lápiz de tablet; mouse y dedo usan 0.5 (= grosor
 // elegido tal cual).
@@ -188,6 +395,13 @@ function largoDe(puntos) {
 // escala: los grosores se guardan "a escala 1024" (lado de cara del cubo).
 export function crearDibujante(P, escala) {
     let auxiliar = null; // para la aguada: el trazo se arma aparte y se apoya con opacidad
+    let imagenBorrador = null; // la imagen que se está ajustando: se pinta en borrador
+
+    // Mientras se arrastra o se ajusta una imagen, se pinta en baja
+    // resolución; al terminar, borrador(null) y se repinta bien.
+    function borrador(item) {
+        imagenBorrador = item;
+    }
 
     function dibujarSegmento(ctx, a, b, trazo) {
         ctx.lineWidth = Math.max(0.6, trazo.grosor * escala * factorPresion((a[3] + b[3]) / 2));
@@ -247,6 +461,10 @@ export function crearDibujante(P, escala) {
 
     function dibujarTrazo(ctx, trazo) {
         if (esEspacial(trazo)) return;
+        if (esImagen(trazo)) {
+            dibujarImagen(P, ctx, trazo, trazo === imagenBorrador ? 3 : 1);
+            return;
+        }
         const pts = trazo.puntos;
         if (!pts.length) return;
         const pincel = pincelDe(trazo);
@@ -290,7 +508,7 @@ export function crearDibujante(P, escala) {
         return (ctx, a, b) => tramo(a, b, emisor(ctx, trazo, null));
     }
 
-    return { dibujarSegmento, prepararContexto, dibujarTrazo, enVivo };
+    return { dibujarSegmento, prepararContexto, dibujarTrazo, enVivo, borrador };
 }
 
 export function cargarImagen(src) {

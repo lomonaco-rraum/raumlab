@@ -177,6 +177,35 @@
             </section>
 
             <section class="viewer-group">
+                <h3 class="sidebar-section-title">Imágenes</h3>
+                <div class="eg-fila">
+                    <label class="viewer-btn-file">
+                        Insertar
+                        <input type="file" id="input-imagen" accept="image/*" hidden>
+                    </label>
+                    <button type="button" class="viewer-btn" data-herramienta="imagen" title="Tocá una imagen de la capa activa para moverla y ajustarla">Ajustar</button>
+                </div>
+                <div id="panel-imagen" class="eg-panel hidden">
+                    <label class="eg-campo">
+                        <span class="eg-etiqueta">Tamaño</span>
+                        <input type="range" id="input-imagen-tamano" min="5" max="150" step="1">
+                        <span id="valor-imagen-tamano" class="eg-valor"></span>
+                    </label>
+                    <label class="eg-campo">
+                        <span class="eg-etiqueta">Giro</span>
+                        <input type="range" id="input-imagen-giro" min="-180" max="180" step="1">
+                        <span id="valor-imagen-giro" class="eg-valor"></span>
+                    </label>
+                    <label class="eg-campo">
+                        <span class="eg-etiqueta">Opacidad</span>
+                        <input type="range" id="input-imagen-opacidad" min="5" max="100" step="1">
+                        <span id="valor-imagen-opacidad" class="eg-valor"></span>
+                    </label>
+                    <button type="button" id="btn-quitar-imagen" class="viewer-btn eg-espacio">Quitar imagen</button>
+                </div>
+            </section>
+
+            <section class="viewer-group">
                 <h3 class="sidebar-section-title">Capas</h3>
                 <div id="lista-capas" class="eg-capas"></div>
                 <div class="eg-fila eg-espacio">
