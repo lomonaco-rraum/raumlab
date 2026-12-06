@@ -20,7 +20,7 @@
 
 import { angulo, arcosGrilla } from './cubo.js';
 import { crearProyeccionCubo, crearProyeccionEqui, reproyectar } from './proyecciones.js';
-import { cargarImagen, crearDibujante, dibujarFondo, tipoDeFondo } from './trazos2d.js';
+import { cargarImagen, crearDibujante, dibujarFondo, opacidadDe, tipoDeFondo } from './trazos2d.js';
 import { crearVistaInterior } from './vistaInterior.js';
 
 const ES_MOVIL = window.matchMedia('(max-width: 768px)').matches
@@ -51,6 +51,7 @@ const $ = (id) => document.getElementById(id);
 
 const estado = {
     herramienta: 'lapiz',
+    pincel: 'linea',     // linea | grafito | tinta | carbonilla | aguada
     color: '#141414',
     grosor: 4,
     grilla: true,
@@ -147,7 +148,12 @@ function componer(ctx, { plantilla, temporal }) {
     if (plantilla && estado.meridianos && P.dibujarMeridianos) ctx.drawImage(meridianosCanvas, 0, 0);
     if (plantilla && estado.grilla) ctx.drawImage(grillaCanvas, 0, 0);
     estado.capas.forEach((capa) => { if (capa.visible) ctx.drawImage(capa.canvas, 0, 0); });
-    if (temporal) ctx.drawImage(temporalCanvas, 0, 0);
+    if (temporal) {
+        // Aguada en curso: se sella opaca y acá se le pone la transparencia.
+        ctx.globalAlpha = opacidadTemporal;
+        ctx.drawImage(temporalCanvas, 0, 0);
+        ctx.globalAlpha = 1;
+    }
     if (plantilla && estado.bordes) ctx.drawImage(bordesCanvas, 0, 0);
 }
 
@@ -166,7 +172,9 @@ function refrescar() {
 
 // Cómo se pinta cada trazo: compartido con Espacial (trazos2d.js). Los
 // trazos espaciales de la misma capa se ignoran acá, pero se conservan.
-const { dibujarSegmento, prepararContexto, dibujarTrazo } = crearDibujante(P, ESCALA);
+const { dibujarSegmento, prepararContexto, dibujarTrazo, enVivo } = crearDibujante(P, ESCALA);
+let opacidadTemporal = 1;
+let selladorVivo = null; // pincel en curso: sella de a tramos en el temporal
 
 function rasterizarCapa(capa) {
     const ctx = capa.canvas.getContext('2d');
@@ -358,13 +366,24 @@ function punto(d, e) {
     return [r5(d[0]), r5(d[1]), r5(d[2]), Math.round(p * 100) / 100];
 }
 
+// Atributos comunes de un trazo nuevo. El pincel no se aplica a la goma, y
+// "linea" no se guarda (así quedan iguales a los trazos de antes).
+function baseTrazo(herramienta) {
+    const t = { herramienta, color: estado.color, grosor: estado.grosor };
+    if (herramienta !== 'goma' && estado.pincel !== 'linea') t.pincel = estado.pincel;
+    return t;
+}
+
 function nuevoTrazo(p) {
-    trazoActual = {
-        herramienta: estado.herramienta,
-        color: estado.color,
-        grosor: estado.grosor,
-        puntos: [p]
-    };
+    trazoActual = { ...baseTrazo(estado.herramienta), puntos: [p] };
+    if (trazoActual.pincel) {
+        // Pincel: se arma en el temporal y se pasa a la capa al soltar.
+        selladorVivo = enVivo(trazoActual);
+        opacidadTemporal = opacidadDe(trazoActual);
+        selladorVivo(ctxTemporal, p, p);
+        refrescar();
+        return;
+    }
     const ctx = capaActiva().canvas.getContext('2d');
     ctx.save();
     prepararContexto(ctx, trazoActual);
@@ -374,13 +393,25 @@ function nuevoTrazo(p) {
 }
 
 function cerrarTrazo() {
-    if (trazoActual) registrarTrazo(capaActiva(), trazoActual);
+    if (trazoActual) {
+        if (selladorVivo) {
+            // Se repinta entero (con la punta final) directo en la capa.
+            ctxTemporal.clearRect(0, 0, W, H);
+            dibujarTrazo(capaActiva().canvas.getContext('2d'), trazoActual);
+            selladorVivo = null;
+            opacidadTemporal = 1;
+            refrescar();
+        }
+        registrarTrazo(capaActiva(), trazoActual);
+    }
     trazoActual = null;
 }
 
 function cancelarTrazo() {
-    if (trazoActual) rasterizarCapa(capaActiva());
+    if (trazoActual && !selladorVivo) rasterizarCapa(capaActiva());
     trazoActual = null;
+    selladorVivo = null;
+    opacidadTemporal = 1;
     recta = null;
     ctxTemporal.clearRect(0, 0, W, H);
     punteroDibujo = null;
@@ -412,7 +443,7 @@ function seguirDibujo(e) {
         if (!recta) { recta = { a: punto(d, e), b: null }; return; }
         recta.b = punto(d, e);
         ctxTemporal.clearRect(0, 0, W, H);
-        dibujarTrazo(ctxTemporal, { herramienta: 'recta', color: estado.color, grosor: estado.grosor, puntos: [recta.a, recta.b] });
+        dibujarTrazo(ctxTemporal, { ...baseTrazo('recta'), puntos: [recta.a, recta.b] });
         refrescar();
         return;
     }
@@ -425,6 +456,11 @@ function seguirDibujo(e) {
     const prev = trazoActual.puntos[trazoActual.puntos.length - 1];
     if (angulo([prev[0], prev[1], prev[2]], d) < 0.0008) return;
     trazoActual.puntos.push(p);
+    if (selladorVivo) {
+        selladorVivo(ctxTemporal, prev, p);
+        refrescar();
+        return;
+    }
     const ctx = capaActiva().canvas.getContext('2d');
     ctx.save();
     prepararContexto(ctx, trazoActual);
@@ -436,7 +472,7 @@ function seguirDibujo(e) {
 function terminarDibujo() {
     if (estado.herramienta === 'recta') {
         if (recta && recta.b) {
-            const trazo = { herramienta: 'recta', color: estado.color, grosor: estado.grosor, puntos: [recta.a, recta.b] };
+            const trazo = { ...baseTrazo('recta'), puntos: [recta.a, recta.b] };
             dibujarTrazo(capaActiva().canvas.getContext('2d'), trazo);
             registrarTrazo(capaActiva(), trazo);
         }
@@ -596,6 +632,15 @@ document.querySelectorAll('[data-herramienta]').forEach((b) => {
     b.addEventListener('click', () => {
         estado.herramienta = b.dataset.herramienta;
         document.querySelectorAll('[data-herramienta]').forEach((x) => x.classList.toggle('active-item', x === b));
+        // La goma borra siempre igual: los pinceles no aplican.
+        document.querySelectorAll('[data-pincel]').forEach((x) => { x.disabled = estado.herramienta === 'goma'; });
+    });
+});
+
+document.querySelectorAll('[data-pincel]').forEach((b) => {
+    b.addEventListener('click', () => {
+        estado.pincel = b.dataset.pincel;
+        document.querySelectorAll('[data-pincel]').forEach((x) => x.classList.toggle('active-item', x === b));
     });
 });
 

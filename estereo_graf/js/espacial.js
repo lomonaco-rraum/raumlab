@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
-import { geometriaTubo } from './tubo.js';
+import { geometriaCinta, geometriaTubo } from './tubo.js';
 import { crearProyeccionEqui } from './proyecciones.js';
 import { cargarImagen, crearDibujante, dibujarFondo, esEspacial, factorPresion, tipoDeFondo } from './trazos2d.js';
 
@@ -45,6 +45,7 @@ function superficiesPorDefecto() {
 
 const estado = {
     herramienta: 'lapiz',
+    pincel: 'tubo',      // tubo | cinta | tinta
     color: TINTA,
     grosor: 12,          // diámetro del tubo en mm
     plano: 'frente',     // frente | lateral | planta
@@ -384,12 +385,42 @@ function material(color) {
     return materiales.get(color);
 }
 
-function radiosDe(trazo) {
-    return trazo.puntos.map((p) => (trazo.grosor / 2000) * factorPresion(p[3]));
+// Factor 0..1 por punto para afinar las puntas: sube desde cada extremo a
+// lo largo de T metros. minimo = cuánto queda en la punta misma.
+function afinado(puntos, T, minimo) {
+    const s = [0];
+    for (let i = 1; i < puntos.length; i++) {
+        const a = puntos[i - 1], b = puntos[i];
+        s.push(s[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
+    }
+    const L = s[s.length - 1];
+    if (L === 0) return s.map(() => 1); // un toque: sin afinar
+    const largo = Math.max(1e-6, Math.min(T, L / 3));
+    return s.map((x) => minimo + (1 - minimo) * Math.sqrt(Math.min(1, x / largo, (L - x) / largo)));
+}
+
+// Geometría según el tipo de trazo (los trazos sin pincel son tubos).
+//   tubo   diámetro = grosor, según la presión
+//   tinta  tubo que se afina en las puntas
+//   cinta  trazo chato de ancho = 2 × grosor, apoyado sobre la superficie
+function geometriaDe(trazo) {
+    const pres = trazo.puntos.map((p) => factorPresion(p[3]));
+    if (trazo.pincel === 'cinta') {
+        const base = (trazo.grosor / 1000) * 2;
+        const af = afinado(trazo.puntos, base * 3, 0.35);
+        return geometriaCinta(trazo.puntos, pres.map((f, i) => base * f * af[i]), trazo.normales);
+    }
+    const base = trazo.grosor / 2000;
+    let radios = pres.map((f) => base * f);
+    if (trazo.pincel === 'tinta') {
+        const af = afinado(trazo.puntos, Math.max(0.03, base * 24), 0.12);
+        radios = radios.map((r, i) => r * af[i]);
+    }
+    return geometriaTubo(trazo.puntos, radios);
 }
 
 function crearMalla(trazo) {
-    const m = new THREE.Mesh(geometriaTubo(trazo.puntos, radiosDe(trazo)), material(trazo.color));
+    const m = new THREE.Mesh(geometriaDe(trazo), material(trazo.color));
     m.userData.trazo = trazo;
     mallas.set(trazo, m);
     return m;
@@ -602,23 +633,40 @@ function interseccionPlano(x, y) {
 // Punto de la superficie de dibujo bajo el puntero. En las curvas cae en la
 // cara más cercana a la vista (desde afuera, la de afuera; desde adentro,
 // la de adentro).
+// Además del punto, deja en ultimaNormal la normal de la superficie ahí
+// (la usa la cinta para apoyarse sobre la superficie).
+let ultimaNormal = [0, 0, 1];
+const r3 = (x) => Math.round(x * 1e3) / 1e3;
+
 function puntoEn(x, y, presion) {
     let p = null;
     if (superficieMalla) {
         rayoDesde(x, y);
         const hit = raycaster.intersectObject(superficieMalla, false).find((h) => h.distance > 0.05);
-        p = hit ? hit.point : null;
+        if (hit) {
+            p = hit.point;
+            const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+            ultimaNormal = [r3(n.x), r3(n.y), r3(n.z)];
+        }
     } else if (estado.superficie === 'plano') {
         p = interseccionPlano(x, y);
+        const n = planoMatematico.normal;
+        ultimaNormal = [r3(n.x), r3(n.y), r3(n.z)];
     }
     return p ? [r4(p.x), r4(p.y), r4(p.z), presion] : null;
+}
+
+// Agrega un punto al trazo en curso (y su normal, si es cinta).
+function sumarPunto(trazo, p) {
+    trazo.puntos.push(p);
+    if (trazo.normales) trazo.normales.push(ultimaNormal);
 }
 
 // Recta sobre una superficie curva: se muestrea el segmento en pantalla y
 // cada muestra se proyecta, así la línea sigue la curvatura. Si sale de la
 // superficie, la recta llega hasta el borde.
 function rectaSobreSuperficie(inicio, x, y) {
-    const pts = [];
+    const pts = [], normales = [];
     const N = 48;
     for (let i = 0; i <= N; i++) {
         const t = i / N;
@@ -628,8 +676,9 @@ function rectaSobreSuperficie(inicio, x, y) {
             continue;
         }
         pts.push(p);
+        normales.push(ultimaNormal);
     }
-    return pts;
+    return { pts, normales };
 }
 
 /* ------------------------------------------- curva de la traza (base) */
@@ -690,10 +739,11 @@ function refrescarMallaActual() {
         actualizacionPendiente = false;
         if (!trazoActual || !mallaActual) return;
         mallaActual.geometry.dispose();
-        mallaActual.geometry = geometriaTubo(trazoActual.puntos, radiosDe(trazoActual));
+        mallaActual.geometry = geometriaDe(trazoActual);
     });
 }
 
+// p recién salido de puntoEn (ultimaNormal corresponde a p).
 function empezarTrazo(p) {
     trazoActual = {
         tipo: 'espacial',
@@ -702,7 +752,10 @@ function empezarTrazo(p) {
         grosor: estado.grosor,
         puntos: [p]
     };
-    mallaActual = new THREE.Mesh(geometriaTubo(trazoActual.puntos, radiosDe(trazoActual)), material(estado.color));
+    // "tubo" no se guarda: así quedan iguales a los trazos de antes.
+    if (estado.pincel !== 'tubo') trazoActual.pincel = estado.pincel;
+    if (estado.pincel === 'cinta') trazoActual.normales = [ultimaNormal];
+    mallaActual = new THREE.Mesh(geometriaDe(trazoActual), material(estado.color));
     escena.add(mallaActual);
 }
 
@@ -801,12 +854,15 @@ lienzo.addEventListener('pointermove', (e) => {
 
     if (trazoActual.herramienta === 'recta') {
         if (superficieMalla) {
-            const pts = rectaSobreSuperficie(inicioRecta, e.clientX, e.clientY);
-            if (pts.length) trazoActual.puntos = pts;
+            const { pts, normales } = rectaSobreSuperficie(inicioRecta, e.clientX, e.clientY);
+            if (!pts.length) return;
+            trazoActual.puntos = pts;
+            if (trazoActual.normales) trazoActual.normales = normales;
         } else {
             const p = puntoEn(e.clientX, e.clientY, inicioRecta.presion);
             if (!p) return;
             trazoActual.puntos = [trazoActual.puntos[0], p];
+            if (trazoActual.normales) trazoActual.normales = [trazoActual.normales[0], ultimaNormal];
         }
         refrescarMallaActual();
         return;
@@ -817,7 +873,7 @@ lienzo.addEventListener('pointermove', (e) => {
         if (!p) return;
         const u = trazoActual.puntos[trazoActual.puntos.length - 1];
         if (Math.hypot(p[0] - u[0], p[1] - u[1], p[2] - u[2]) < 0.004) return;
-        trazoActual.puntos.push(p);
+        sumarPunto(trazoActual, p);
     });
     refrescarMallaActual();
 });
@@ -849,6 +905,14 @@ document.querySelectorAll('[data-herramienta]').forEach((b) => {
     b.addEventListener('click', () => {
         estado.herramienta = b.dataset.herramienta;
         document.querySelectorAll('[data-herramienta]').forEach((x) => x.classList.toggle('active-item', x === b));
+        document.querySelectorAll('[data-pincel]').forEach((x) => { x.disabled = estado.herramienta === 'goma'; });
+    });
+});
+
+document.querySelectorAll('[data-pincel]').forEach((b) => {
+    b.addEventListener('click', () => {
+        estado.pincel = b.dataset.pincel;
+        document.querySelectorAll('[data-pincel]').forEach((x) => x.classList.toggle('active-item', x === b));
     });
 });
 

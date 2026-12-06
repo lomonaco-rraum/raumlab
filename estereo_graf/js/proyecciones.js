@@ -45,6 +45,30 @@ export function crearProyeccionCubo(S) {
             return [x - 0.5, y - 0.5, c.col * S, c.fila * S, c.col * S + S - 1, c.fila * S + S - 1];
         },
 
+        // Para sellar pinceles: las caras que toca un sello de radio r en la
+        // dirección d, cada una con su función dirección → píxel (válida
+        // también un poco afuera de la cara) y el recorte de la cara.
+        mapasLocales(d, r) {
+            const ids = new Set([caraDeDireccion(d)]);
+            const ref = Math.abs(d[1]) < 0.99 ? [0, 1, 0] : [1, 0, 0];
+            const e1 = normalizar([ref[1] * d[2] - ref[2] * d[1], ref[2] * d[0] - ref[0] * d[2], ref[0] * d[1] - ref[1] * d[0]]);
+            const e2 = [d[1] * e1[2] - d[2] * e1[1], d[2] * e1[0] - d[0] * e1[2], d[0] * e1[1] - d[1] * e1[0]];
+            for (let k = 0; k < 8; k++) {
+                const a = (k / 8) * 2 * Math.PI, c = Math.cos(a) * r * 1.5, s = Math.sin(a) * r * 1.5;
+                ids.add(caraDeDireccion([d[0] + e1[0] * c + e2[0] * s, d[1] + e1[1] * c + e2[1] * s, d[2] + e1[2] * c + e2[2] * s]));
+            }
+            const salida = [];
+            ids.forEach((id) => {
+                const cara = CARAS[id];
+                if (d[0] * cara.N[0] + d[1] * cara.N[1] + d[2] * cara.N[2] < 0.2) return;
+                salida.push({
+                    aPixel: (v) => { const [u, w] = uvEnCara(v, id); return pixelCruz(id, u, w, S); },
+                    recorte: [cara.col * S, cara.fila * S, S, S]
+                });
+            });
+            return salida;
+        },
+
         rellenarPapel(ctx, color) {
             ctx.fillStyle = color;
             IDS_CARAS.forEach((id) => ctx.fillRect(CARAS[id].col * S, CARAS[id].fila * S, S, S));
@@ -142,6 +166,25 @@ export function crearProyeccionEqui(S) {
         muestra(d) {
             const [x, y] = pixel(d);
             return [x - 0.5, y - 0.5, 0, 0, W - 1, H - 1];
+        },
+
+        // Para sellar pinceles: dirección → píxel "desenvuelto" alrededor del
+        // centro del sello (sin saltar de un borde al otro), y una copia
+        // corrida un ancho si el sello cruza la costura de atrás.
+        mapasLocales(d, r) {
+            const [x0, y0] = pixel(d);
+            const local = (corrimiento) => (v) => {
+                let [x, y] = pixel(v);
+                if (x - x0 > W / 2) x -= W;
+                else if (x0 - x > W / 2) x += W;
+                return [x + corrimiento, y];
+            };
+            const salida = [{ aPixel: local(0), recorte: null }];
+            const cosLat = Math.max(0.05, Math.cos((0.5 - y0 / H) * Math.PI));
+            const margen = (r * 1.5 * W) / (2 * Math.PI * cosLat) + 2;
+            if (x0 < margen) salida.push({ aPixel: local(W), recorte: null });
+            if (x0 > W - margen) salida.push({ aPixel: local(-W), recorte: null });
+            return salida;
         },
 
         rellenarPapel(ctx, color) {

@@ -89,3 +89,57 @@ export function geometriaTubo(puntos, radios) {
     g.computeBoundingSphere();
     return g;
 }
+
+// CINTA: trazo chato, como una pincelada en el aire. Se apoya sobre la
+// superficie de dibujo: su ancho corre sobre la superficie (perpendicular
+// al trazo y a la normal de la superficie en ese punto).
+// puntos: [[x, y, z], ...]; anchos: ancho total (m) por punto;
+// normales: [[nx, ny, nz], ...] de la superficie, una por punto.
+export function geometriaCinta(puntos, anchos, normales) {
+    const n = puntos.length;
+    if (n === 0) return new THREE.BufferGeometry();
+    const P = puntos.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
+    const Nm = P.map((_, i) => {
+        const m = normales && normales[i];
+        return m ? new THREE.Vector3(m[0], m[1], m[2]).normalize() : new THREE.Vector3(0, 0, 1);
+    });
+
+    const posiciones = [], indices = [];
+    let ladoPrevio = null;
+    for (let i = 0; i < n; i++) {
+        const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)];
+        const t = new THREE.Vector3().subVectors(b, a);
+        let lado = new THREE.Vector3().crossVectors(t, Nm[i]);
+        if (lado.lengthSq() < 1e-14) {
+            // Un solo punto (o sin avance): cinta corta en una dirección fija.
+            lado = ladoPrevio ? ladoPrevio.clone() : new THREE.Vector3().crossVectors(Nm[i], new THREE.Vector3(0, 1, 0));
+            if (lado.lengthSq() < 1e-12) lado.set(1, 0, 0);
+        }
+        lado.normalize();
+        // Sin vueltas bruscas: el lado no se da vuelta entre un punto y otro.
+        if (ladoPrevio && lado.dot(ladoPrevio) < 0) lado.negate();
+        ladoPrevio = lado;
+        const w = anchos[i] / 2;
+        posiciones.push(P[i].x + lado.x * w, P[i].y + lado.y * w, P[i].z + lado.z * w);
+        posiciones.push(P[i].x - lado.x * w, P[i].y - lado.y * w, P[i].z - lado.z * w);
+    }
+    if (n === 1) {
+        // Un toque: un cuadradito del ancho del pincel.
+        const t = new THREE.Vector3().crossVectors(ladoPrevio, Nm[0]).normalize().multiplyScalar(anchos[0] / 2);
+        const [x1, y1, z1, x2, y2, z2] = posiciones;
+        posiciones.length = 0;
+        posiciones.push(x1 - t.x, y1 - t.y, z1 - t.z, x2 - t.x, y2 - t.y, z2 - t.z);
+        posiciones.push(x1 + t.x, y1 + t.y, z1 + t.z, x2 + t.x, y2 + t.y, z2 + t.z);
+    }
+    const filas = posiciones.length / 6;
+    for (let i = 0; i < filas - 1; i++) {
+        const a = 2 * i;
+        indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(posiciones, 3));
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+    return g;
+}
