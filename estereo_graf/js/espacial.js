@@ -1722,6 +1722,7 @@ async function documentoVacio() {
     renderListaCapas();
     actualizarBotonesHistorial();
     await aplicarFondo(null);
+    marcarGuardado();
 }
 
 let puntoDeVista = null; // { x, z } elegido en las pestañas planas
@@ -1768,6 +1769,19 @@ $('btn-nuevo').addEventListener('click', () => {
     documentoVacio();
 });
 
+// Aviso al recargar o salir (también al pasar a otra pestaña del módulo)
+// si lo dibujado cambió desde lo último guardado o abierto: nada se guarda
+// en el navegador. Se compara lo dibujado (capas y fondo), no la
+// superficie de dibujo.
+let huellaGuardada = '';
+const huella = () => JSON.stringify([estado.capas.map((c) => [c.nombre, c.visible, c.trazos]), estado.fondo]);
+const marcarGuardado = () => { huellaGuardada = huella(); };
+window.addEventListener('beforeunload', (e) => {
+    if (huella() === huellaGuardada) return;
+    e.preventDefault();
+    e.returnValue = ''; // el navegador muestra su propio texto
+});
+
 $('btn-guardar').addEventListener('click', () => {
     const datos = {
         formato: 'estereo_GRAF',
@@ -1779,6 +1793,7 @@ $('btn-guardar').addEventListener('click', () => {
         espacial: ajustesEspaciales()
     };
     descargar(new Blob([JSON.stringify(datos)], { type: 'application/json' }), `${nombreArchivo()}.egr`);
+    marcarGuardado();
     mensaje('Proyecto guardado.');
 });
 
@@ -1815,6 +1830,7 @@ $('input-abrir').addEventListener('change', async (e) => {
         // Las imágenes insertadas en las otras pestañas van al entorno 360°.
         await prepararImagenes(estado.capas);
         await aplicarFondo(datos.fondo && datos.fondo.dataURL ? datos.fondo : null);
+        marcarGuardado();
         mensaje('Proyecto abierto.');
     } catch (err) {
         console.error(err);

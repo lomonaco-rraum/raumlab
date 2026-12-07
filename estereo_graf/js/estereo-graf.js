@@ -1362,6 +1362,7 @@ function documentoVacio() {
     renderListaCapas();
     actualizarBotonesHistorial();
     refrescar();
+    marcarGuardado();
 }
 
 $('btn-nuevo').addEventListener('click', () => {
@@ -1370,7 +1371,7 @@ $('btn-nuevo').addEventListener('click', () => {
     documentoVacio();
 });
 
-$('btn-guardar').addEventListener('click', () => {
+function datosProyecto() {
     const datos = {
         formato: 'estereo_GRAF',
         version: 1,
@@ -1385,7 +1386,24 @@ $('btn-guardar').addEventListener('click', () => {
         fondo: estado.fondo
     };
     if (espacialGuardado) datos.espacial = espacialGuardado;
-    descargar(new Blob([JSON.stringify(datos)], { type: 'application/json' }), `${nombreArchivo()}.egr`);
+    return datos;
+}
+
+// Aviso al recargar o salir (también al pasar a otra pestaña del módulo)
+// si lo dibujado cambió desde lo último guardado o abierto: nada se guarda
+// en el navegador. Se compara lo dibujado (capas, fondo, punto de vista).
+let huellaGuardada = '';
+const huella = () => JSON.stringify([estado.capas.map((c) => [c.nombre, c.visible, c.trazos]), estado.fondo, espacialGuardado?.punto || null]);
+const marcarGuardado = () => { huellaGuardada = huella(); };
+window.addEventListener('beforeunload', (e) => {
+    if (huella() === huellaGuardada) return;
+    e.preventDefault();
+    e.returnValue = ''; // el navegador muestra su propio texto
+});
+
+$('btn-guardar').addEventListener('click', () => {
+    descargar(new Blob([JSON.stringify(datosProyecto())], { type: 'application/json' }), `${nombreArchivo()}.egr`);
+    marcarGuardado();
     mensaje('Proyecto guardado.');
 });
 
@@ -1417,6 +1435,7 @@ $('input-abrir').addEventListener('change', async (e) => {
         actualizarBotonesHistorial();
         await prepararProyeccion(estado.capas);
         actualizarProyeccion();
+        marcarGuardado();
         mensaje('Proyecto abierto.');
     } catch (err) {
         console.error(err);
