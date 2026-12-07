@@ -19,7 +19,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { geometriaCinta, geometriaTubo } from './tubo.js';
 import { crearProyeccionEqui } from './proyecciones.js';
-import { cargarImagen, crearDibujante, dibujarFondo, esEspacial, factorPresion, prepararImagenes, tipoDeFondo } from './trazos2d.js';
+import { cargarFuente, cargarImagen, crearDibujante, dibujarFondo, esEspacial, factorPresion, prepararImagenes, textoComoLienzo, tipoDeFondo } from './trazos2d.js';
 
 const $ = (id) => document.getElementById(id);
 const ES_MOVIL = window.matchMedia('(max-width: 768px)').matches
@@ -421,7 +421,7 @@ function geometriaDe(trazo) {
 }
 
 function crearMalla(trazo) {
-    const m = new THREE.Mesh(geometriaDe(trazo), material(trazo.color));
+    const m = trazo.elemento ? mallaElemento(trazo) : new THREE.Mesh(geometriaDe(trazo), material(trazo.color));
     m.userData.trazo = trazo;
     mallas.set(trazo, m);
     return m;
@@ -431,8 +431,94 @@ function quitarMalla(trazo) {
     const m = mallas.get(trazo);
     if (!m) return;
     m.parent?.remove(m);
-    m.geometry.dispose();
+    if (trazo.elemento) {
+        // La geometría (cuadrado unitario) es compartida; el material no.
+        if (m.material.map && m.userData.texturaPropia) m.material.map.dispose();
+        m.material.dispose();
+    } else {
+        m.geometry.dispose();
+    }
     mallas.delete(trazo);
+}
+
+/* ------------------------------------------- imágenes y textos en 3D */
+
+// Una imagen o un texto es una lámina plana apoyada sobre la superficie de
+// dibujo, de cara a quien la puso (en metros). Vive en la capa, junto a los
+// trazos, y sale en el GLB.
+//   { tipo: 'espacial', elemento: 'imagen' | 'texto', posicion: [x,y,z],
+//     normal: [x,y,z], giro: grados, opacidad: 0..1,
+//     imagen → dataURL, aspecto (alto/ancho), tamano: ancho en m
+//     texto  → texto, fuente, peso, cursiva, color, tamano: alto de letra en m }
+const LAMINA = new THREE.PlaneGeometry(1, 1);
+const texturasImagen = new Map(); // dataURL → THREE.Texture
+
+// Antes de crear mallas de elementos: decodificar imágenes y cargar
+// tipografías (asincrónico; crear la malla después es inmediato).
+async function prepararElementos(items) {
+    await Promise.all(items.filter((t) => t.elemento).map(async (t) => {
+        if (t.elemento === 'texto') return cargarFuente(t);
+        if (texturasImagen.has(t.dataURL)) return null;
+        try {
+            const tex = new THREE.Texture(await cargarImagen(t.dataURL));
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.needsUpdate = true;
+            texturasImagen.set(t.dataURL, tex);
+        } catch (err) {
+            console.error(err);
+        }
+        return null;
+    }));
+}
+
+function mallaElemento(item) {
+    const mat = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.02, side: THREE.DoubleSide });
+    const m = new THREE.Mesh(LAMINA, mat);
+    m.userData.trazo = item;
+    actualizarMallaElemento(m, item);
+    return m;
+}
+
+// Textura, tamaño, posición y orientación de la lámina según el item.
+function actualizarMallaElemento(m, item) {
+    let ancho, alto;
+    if (item.elemento === 'texto') {
+        const { lienzo, aspecto, altoEnLetras } = textoComoLienzo(item);
+        if (m.userData.lienzo !== lienzo) {
+            if (m.material.map && m.userData.texturaPropia) m.material.map.dispose();
+            const tex = new THREE.CanvasTexture(lienzo);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            m.material.map = tex;
+            m.material.needsUpdate = true;
+            m.userData.lienzo = lienzo;
+            m.userData.texturaPropia = true;
+        }
+        alto = item.tamano * altoEnLetras;
+        ancho = alto / aspecto;
+    } else {
+        const tex = texturasImagen.get(item.dataURL) || null;
+        if (m.material.map !== tex) {
+            m.material.map = tex;
+            m.material.needsUpdate = true;
+        }
+        ancho = item.tamano;
+        alto = item.tamano * item.aspecto;
+    }
+    m.material.opacity = item.opacidad ?? 1;
+
+    // Ejes de la lámina: z = normal (hacia quien mira), y = "arriba" (la
+    // vertical del mundo apoyada en la lámina; si la lámina está acostada,
+    // hacia el fondo), x = derecha. Después, el giro alrededor de la normal.
+    const z = new THREE.Vector3(...item.normal).normalize();
+    const ref = Math.abs(z.y) > 0.98 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0);
+    const y = ref.sub(z.clone().multiplyScalar(ref.dot(z))).normalize();
+    const x = new THREE.Vector3().crossVectors(y, z);
+    const base = new THREE.Matrix4().makeBasis(x, y, z);
+    m.quaternion.setFromRotationMatrix(base)
+        .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), (item.giro || 0) * GRADO));
+    // 3 mm hacia afuera: que no se mezcle con la superficie guía.
+    m.position.set(...item.posicion).addScaledVector(z, 0.003);
+    m.scale.set(ancho, alto, 1);
 }
 
 /* ----------------------------------------------------------------- capas */
@@ -493,6 +579,7 @@ function renderListaCapas() {
         nombre.textContent = capa.nombre;
         nombre.title = 'Clic: dibujar en esta capa · doble clic: cambiar el nombre';
         nombre.addEventListener('click', () => {
+            if (capa.id !== estado.capaActivaId) deseleccionarElemento();
             estado.capaActivaId = capa.id;
             lista.querySelectorAll('.eg-capa').forEach((f) => f.classList.toggle('activa', f === fila));
         });
@@ -519,6 +606,7 @@ function renderListaCapas() {
 }
 
 $('btn-agregar-capa').addEventListener('click', () => {
+    deseleccionarElemento();
     const capa = crearCapa();
     estado.capas.push(capa);
     estado.capaActivaId = capa.id;
@@ -529,6 +617,7 @@ $('btn-borrar-capa').addEventListener('click', () => {
     const capa = capaActiva();
     if (!capa || estado.capas.length <= 1) return;
     if (capa.trazos.length && !window.confirm(`¿Borrar "${capa.nombre}" con todo lo dibujado en ella (también lo dibujado en Mapa de cubos o Equirrectangular)?`)) return;
+    deseleccionarElemento();
     capa.trazos.forEach(quitarMalla);
     escena.remove(capa.grupo);
     estado.capas = estado.capas.filter((c) => c !== capa);
@@ -569,6 +658,7 @@ function sacarTrazo(capa, trazo) {
 function deshacer() {
     const a = historial.pop();
     if (!a) return;
+    deseleccionarElemento();
     const capa = capaPorId(a.capaId);
     if (capa) {
         if (a.tipo === 'agregar') sacarTrazo(capa, a.trazo);
@@ -581,6 +671,7 @@ function deshacer() {
 function rehacer() {
     const a = rehacerPila.pop();
     if (!a) return;
+    deseleccionarElemento();
     const capa = capaPorId(a.capaId);
     if (capa) {
         if (a.tipo === 'agregar') agregarTrazo(capa, a.trazo);
@@ -788,9 +879,212 @@ function borrarBajo(e) {
     const trazo = hit.object.userData.trazo;
     const capa = estado.capas.find((c) => c.trazos.includes(trazo));
     if (!capa) return;
+    if (trazo === elementoSel) deseleccionarElemento();
     const indice = sacarTrazo(capa, trazo);
     registrar({ tipo: 'borrar', capaId: capa.id, trazo, indice });
 }
+
+/* ---------------------------------- poner, elegir y mover elementos */
+
+let elementoSel = null;
+let arrastrandoElemento = false;
+let imagenPendiente = null; // { dataURL, aspecto }: elegida y lista para poner
+
+// Contorno del elegido: hijo de su lámina, así la sigue (no se exporta).
+const contorno = new THREE.LineLoop(
+    new THREE.BufferGeometry().setFromPoints([[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(([a, b]) => new THREE.Vector3(a, b, 0.002))),
+    new THREE.LineBasicMaterial({ color: 0x141414, depthTest: false, transparent: true, opacity: 0.85 })
+);
+contorno.renderOrder = 10;
+
+function mostrarContorno() {
+    contorno.parent?.remove(contorno);
+    const m = elementoSel && mallas.get(elementoSel);
+    if (m) m.add(contorno);
+}
+
+// La lámina mira hacia quien la pone (o la mueve): de frente, se lee bien.
+function normalHaciaCamara(n, p) {
+    const v = new THREE.Vector3(...n);
+    const aCamara = camara.position.clone().sub(new THREE.Vector3(p[0], p[1], p[2]));
+    if (v.dot(aCamara) < 0) v.negate();
+    return [r3(v.x), r3(v.y), r3(v.z)];
+}
+
+function sincronizarPanelElemento() {
+    $('panel-elemento').classList.toggle('hidden', !elementoSel);
+    actualizarAyudaHerramienta();
+    if (!elementoSel) return;
+    const texto = elementoSel.elemento === 'texto';
+    $('campos-texto').classList.toggle('hidden', !texto);
+    // Tamaño en metros: ancho de la imagen, o alto de la letra en el texto.
+    const tam = $('input-elemento-tamano');
+    tam.min = texto ? 0.02 : 0.1;
+    tam.max = texto ? 0.6 : 4;
+    tam.step = texto ? 0.01 : 0.05;
+    if (texto) {
+        if (document.activeElement !== $('input-texto')) $('input-texto').value = elementoSel.texto;
+        document.querySelectorAll('[data-fuente]').forEach((b) => b.classList.toggle('active-item', b.dataset.fuente === elementoSel.fuente));
+        document.querySelectorAll('[data-peso]').forEach((b) => b.classList.toggle('active-item', Number(b.dataset.peso) === elementoSel.peso));
+        $('btn-cursiva').classList.toggle('active-item', !!elementoSel.cursiva);
+        $('btn-cursiva').setAttribute('aria-pressed', String(!!elementoSel.cursiva));
+        $('input-texto-color').value = elementoSel.color;
+        $('valor-texto-color').textContent = elementoSel.color.toUpperCase();
+    }
+    const fijar = (id, valor, rotulo) => {
+        $(`input-elemento-${id}`).value = valor;
+        $(`valor-elemento-${id}`).textContent = rotulo;
+    };
+    fijar('tamano', elementoSel.tamano, `${elementoSel.tamano.toFixed(2)} m`);
+    fijar('giro', elementoSel.giro, `${Math.round(elementoSel.giro)}°`);
+    fijar('opacidad', Math.round(elementoSel.opacidad * 100), `${Math.round(elementoSel.opacidad * 100)}%`);
+}
+
+function seleccionarElemento(item) {
+    elementoSel = item;
+    sincronizarPanelElemento();
+    mostrarContorno();
+}
+
+function deseleccionarElemento() {
+    if (!elementoSel) return;
+    elementoSel = null;
+    arrastrandoElemento = false;
+    mostrarContorno();
+    sincronizarPanelElemento();
+}
+
+function repintarElemento() {
+    const m = elementoSel && mallas.get(elementoSel);
+    if (m) actualizarMallaElemento(m, elementoSel);
+}
+
+// Seleccionar: la imagen o el texto de la capa activa bajo el puntero.
+function tomarElemento(e) {
+    const capa = capaActiva();
+    rayoDesde(e.clientX, e.clientY);
+    const objetivos = capa.grupo.children.filter((m) => m.userData.trazo?.elemento);
+    const hit = raycaster.intersectObjects(objetivos, false)[0];
+    if (!hit) {
+        deseleccionarElemento();
+        mensaje(objetivos.length ? 'Tocá una imagen o un texto de la capa activa para ajustarlo.' : 'La capa activa no tiene imágenes ni textos.');
+        return;
+    }
+    if (hit.object.userData.trazo !== elementoSel) seleccionarElemento(hit.object.userData.trazo);
+    arrastrandoElemento = true;
+}
+
+// Arrastrar: el elemento se desliza sobre la superficie de dibujo activa.
+function moverElemento(e) {
+    if (!elementoSel) return;
+    const p = puntoEn(e.clientX, e.clientY, 0.5);
+    if (!p) return;
+    elementoSel.posicion = p.slice(0, 3);
+    elementoSel.normal = normalHaciaCamara(ultimaNormal, p);
+    repintarElemento();
+}
+
+async function ponerElemento(e) {
+    const capa = capaActiva();
+    const p = puntoEn(e.clientX, e.clientY, 0.5);
+    if (!p) {
+        mensaje('Tocá sobre la superficie de dibujo.');
+        return;
+    }
+    const comun = { tipo: 'espacial', posicion: p.slice(0, 3), normal: normalHaciaCamara(ultimaNormal, p), giro: 0, opacidad: 1 };
+    let item;
+    if (estado.herramienta === 'imagen') {
+        if (!imagenPendiente) {
+            mensaje('Primero elegí la imagen: tocá de nuevo el ícono de imagen.');
+            return;
+        }
+        item = { ...comun, elemento: 'imagen', ...imagenPendiente, tamano: 1 };
+        imagenPendiente = null;
+    } else {
+        item = { ...comun, elemento: 'texto', texto: 'Texto', fuente: 'geist', peso: 400, cursiva: false, color: estado.color, tamano: 0.15 };
+    }
+    await prepararElementos([item]);
+    agregarTrazo(capa, item);
+    registrar({ tipo: 'agregar', capaId: capa.id, trazo: item });
+    elegirHerramienta('seleccionar');
+    seleccionarElemento(item);
+    // Si el puntero sigue apretado, arrastrar lo mueve.
+    if (punteroDibujo !== null) arrastrandoElemento = true;
+    if (item.elemento === 'texto') {
+        $('input-texto').focus({ preventScroll: true });
+        $('input-texto').select();
+    }
+}
+
+// Achica la imagen si es muy grande (el .egr la guarda adentro); PNG salvo
+// que sea JPEG, así se conserva la transparencia.
+async function leerImagenParaInsertar(archivo) {
+    const original = await leerComoDataURL(archivo);
+    const img = await cargarImagen(original);
+    const MAX = 2048;
+    const k = Math.min(1, MAX / Math.max(img.width, img.height));
+    const w = Math.round(img.width * k), h = Math.round(img.height * k);
+    if (k === 1 && /png|jpe?g/i.test(archivo.type)) return { dataURL: original, w, h };
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    c.getContext('2d').drawImage(img, 0, 0, w, h);
+    const jpeg = /jpe?g/i.test(archivo.type);
+    return { dataURL: c.toDataURL(jpeg ? 'image/jpeg' : 'image/png', 0.9), w, h };
+}
+
+$('input-imagen').addEventListener('change', async (e) => {
+    const archivo = e.target.files[0];
+    e.target.value = '';
+    if (!archivo) return;
+    try {
+        mensaje('Leyendo la imagen…', true);
+        const { dataURL, w, h } = await leerImagenParaInsertar(archivo);
+        const pendiente = { dataURL, aspecto: Math.round((h / w) * 1e4) / 1e4 };
+        await prepararElementos([{ elemento: 'imagen', ...pendiente }]);
+        imagenPendiente = pendiente;
+        mensaje('');
+        actualizarAyudaHerramienta();
+    } catch (err) {
+        console.error(err);
+        mensaje('No se pudo leer la imagen.');
+    }
+});
+
+// Cambios del texto: la tipografía puede no estar cargada todavía.
+async function cambiarTexto(cambios) {
+    if (!elementoSel || elementoSel.elemento !== 'texto') return;
+    Object.assign(elementoSel, cambios);
+    sincronizarPanelElemento();
+    await cargarFuente(elementoSel);
+    repintarElemento();
+}
+$('input-texto').addEventListener('input', (e) => cambiarTexto({ texto: e.target.value }));
+document.querySelectorAll('[data-fuente]').forEach((b) => b.addEventListener('click', () => cambiarTexto({ fuente: b.dataset.fuente })));
+document.querySelectorAll('[data-peso]').forEach((b) => b.addEventListener('click', () => cambiarTexto({ peso: Number(b.dataset.peso) })));
+$('btn-cursiva').addEventListener('click', () => elementoSel && cambiarTexto({ cursiva: !elementoSel.cursiva }));
+$('input-texto-color').addEventListener('input', (e) => cambiarTexto({ color: e.target.value }));
+
+[['tamano', (v) => v], ['giro', (v) => v], ['opacidad', (v) => v / 100]].forEach(([id, conv]) => {
+    $(`input-elemento-${id}`).addEventListener('input', (e) => {
+        if (!elementoSel) return;
+        elementoSel[id] = conv(Number(e.target.value));
+        sincronizarPanelElemento();
+        repintarElemento();
+    });
+});
+
+// Quitar: se puede deshacer, como borrar con la goma.
+$('btn-quitar-elemento').addEventListener('click', () => {
+    if (!elementoSel) return;
+    const item = elementoSel;
+    const capa = estado.capas.find((c) => c.trazos.includes(item));
+    deseleccionarElemento();
+    if (!capa) return;
+    const indice = sacarTrazo(capa, item);
+    registrar({ tipo: 'borrar', capaId: capa.id, trazo: item, indice });
+    mensaje(item.elemento === 'texto' ? 'Texto quitado.' : 'Imagen quitada.');
+});
 
 const lienzo = renderer.domElement;
 
@@ -828,6 +1122,8 @@ lienzo.addEventListener('pointerdown', (e) => {
     lienzo.setPointerCapture(e.pointerId);
 
     if (estado.herramienta === 'goma') { borrarBajo(e); return; }
+    if (estado.herramienta === 'seleccionar') { tomarElemento(e); return; }
+    if (estado.herramienta === 'imagen' || estado.herramienta === 'texto') { ponerElemento(e); return; }
     const p = puntoEn(e.clientX, e.clientY, presionDe(e));
     if (!p) {
         mensaje(estado.superficie === 'plano'
@@ -851,6 +1147,7 @@ lienzo.addEventListener('pointermove', (e) => {
         return;
     }
     if (estado.herramienta === 'goma') { borrarBajo(e); return; }
+    if (arrastrandoElemento) { moverElemento(e); return; }
     if (!trazoActual) return;
 
     if (trazoActual.herramienta === 'recta') {
@@ -883,6 +1180,7 @@ function soltar(e) {
     punteros.delete(e.pointerId);
     if (e.pointerId !== punteroDibujo) return;
     punteroDibujo = null;
+    arrastrandoElemento = false;
     if (curvaTraza) cerrarCurvaTraza();
     else if (trazoActual) confirmarTrazo();
 }
@@ -905,15 +1203,36 @@ actualizarAyudaVista();
 
 /* --------------------------------------------------------- herramientas */
 
+// Lápiz, Recta, Goma, Seleccionar, Imagen o Texto. Debajo aparecen solo los
+// ajustes de la herramienta elegida.
+function elegirHerramienta(h) {
+    estado.herramienta = h;
+    document.querySelectorAll('[data-herramienta]').forEach((x) => x.classList.toggle('active-item', x.dataset.herramienta === h));
+    const dibuja = h === 'lapiz' || h === 'recta';
+    $('panel-trazo').classList.toggle('hidden', !dibuja);
+    if (dibuja) dibujarMuestrasTrazos();
+    if (h !== 'seleccionar') deseleccionarElemento();
+    if (h !== 'imagen') imagenPendiente = null;
+    actualizarAyudaHerramienta();
+}
+
+function actualizarAyudaHerramienta() {
+    const h = estado.herramienta;
+    let texto = '';
+    // La goma borra entero lo que toca: no usa tipo, color ni grosor.
+    if (h === 'goma') texto = 'Tocá un trazo, una imagen o un texto para borrarlo entero.';
+    else if (h === 'seleccionar' && !elementoSel) texto = 'Tocá una imagen o un texto de la capa activa para moverlo y ajustarlo.';
+    else if (h === 'texto') texto = 'Tocá la superficie de dibujo donde va el texto.';
+    else if (h === 'imagen') texto = imagenPendiente ? 'Tocá la superficie de dibujo donde va la imagen.' : 'Elegí el archivo de la imagen (tocá de nuevo el ícono si se cerró la ventana).';
+    $('ayuda-herramienta').textContent = texto;
+    $('ayuda-herramienta').classList.toggle('hidden', !texto);
+}
+
 document.querySelectorAll('[data-herramienta]').forEach((b) => {
     b.addEventListener('click', () => {
-        estado.herramienta = b.dataset.herramienta;
-        document.querySelectorAll('[data-herramienta]').forEach((x) => x.classList.toggle('active-item', x === b));
-        // La goma borra trazos enteros: no usa tipo, color ni grosor.
-        const goma = estado.herramienta === 'goma';
-        $('panel-trazo').classList.toggle('hidden', goma);
-        $('ayuda-herramienta').classList.toggle('hidden', !goma);
-        if (!goma) dibujarMuestrasTrazos();
+        elegirHerramienta(b.dataset.herramienta);
+        // Imagen: cada toque del ícono abre el selector de archivos.
+        if (b.dataset.herramienta === 'imagen') $('input-imagen').click();
     });
 });
 
@@ -1160,6 +1479,7 @@ function descargar(blob, nombre) {
 }
 
 function reiniciar() {
+    deseleccionarElemento();
     estado.capas.forEach((c) => {
         c.trazos.forEach(quitarMalla);
         escena.remove(c.grupo);
@@ -1246,6 +1566,9 @@ $('input-abrir').addEventListener('change', async (e) => {
             return;
         }
         reiniciar();
+        // Imágenes y textos 3D: decodificar y cargar tipografías antes de
+        // armar sus láminas.
+        await prepararElementos(datos.capas.flatMap((c) => (Array.isArray(c.trazos) ? c.trazos.filter(esEspacial) : [])));
         datos.capas.forEach((c) => {
             const capa = crearCapa(c.nombre);
             capa.visible = c.visible !== false;
@@ -1308,6 +1631,7 @@ function exportarGLB(nombre) {
         return matsExport.get(color);
     };
     let n = 0;
+    const cuenta = { imagen: 0, texto: 0 };
     estado.capas.forEach((capa) => {
         if (!capa.visible) return;
         const espaciales = capa.trazos.filter(esEspacial);
@@ -1315,22 +1639,43 @@ function exportarGLB(nombre) {
         const g = new THREE.Group();
         g.name = capa.nombre;
         espaciales.forEach((t) => {
+            const original = mallas.get(t);
+            if (t.elemento) {
+                // Lámina con su imagen (sin luces: se ve con sus colores).
+                cuenta[t.elemento] += 1;
+                const mat = new THREE.MeshBasicMaterial({
+                    map: original.material.map, transparent: true, alphaTest: 0.02,
+                    opacity: original.material.opacity, side: THREE.DoubleSide
+                });
+                const m = new THREE.Mesh(LAMINA, mat);
+                m.position.copy(original.position);
+                m.quaternion.copy(original.quaternion);
+                m.scale.copy(original.scale);
+                m.name = `${t.elemento}_${cuenta[t.elemento]}`;
+                g.add(m);
+                return;
+            }
             n += 1;
-            const m = new THREE.Mesh(mallas.get(t).geometry, matExport(t.color));
+            const m = new THREE.Mesh(original.geometry, matExport(t.color));
             m.name = `trazo_${n}`;
             g.add(m);
         });
         raiz.add(g);
     });
-    if (!n) {
-        mensaje('No hay trazos espaciales visibles para exportar.');
+    const total = n + cuenta.imagen + cuenta.texto;
+    if (!total) {
+        mensaje('No hay nada visible en 3D para exportar.');
         return;
     }
+    const partes = [];
+    if (n) partes.push(`${n} trazo${n === 1 ? '' : 's'}`);
+    if (cuenta.imagen) partes.push(`${cuenta.imagen} imagen${cuenta.imagen === 1 ? '' : 'es'}`);
+    if (cuenta.texto) partes.push(`${cuenta.texto} texto${cuenta.texto === 1 ? '' : 's'}`);
     new GLTFExporter().parse(
         raiz,
         (glb) => {
             descargar(new Blob([glb], { type: 'model/gltf-binary' }), `${nombre}.glb`);
-            mensaje(`GLB exportado (${n} trazo${n === 1 ? '' : 's'}).`);
+            mensaje(`GLB exportado (${partes.join(', ')}).`);
         },
         (err) => {
             console.error(err);

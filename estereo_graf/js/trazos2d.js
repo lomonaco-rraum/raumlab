@@ -55,6 +55,7 @@ function textoListo(t) {
     ctx.textBaseline = 'middle';
     lineas.forEach((l, i) => ctx.fillText(l, c.width / 2, margen + (i + 0.5) * CUERPO * INTERLINEA));
     const listo = {
+        lienzo: c, // Espacial lo usa como textura
         datos: ctx.getImageData(0, 0, c.width, c.height),
         // Alto total en "letras": para pasar el tamaño (alto de la letra) a
         // alto del rectángulo.
@@ -65,6 +66,16 @@ function textoListo(t) {
     if (textosListos.size > 40) textosListos.clear();
     textosListos.set(clave, listo);
     return listo;
+}
+
+// Para Espacial (textos sobre las superficies 3D): la tipografía se carga
+// antes (asincrónico) y después el lienzo sale al instante.
+export function cargarFuente(t) {
+    return document.fonts.load(fuenteCSS(t)).catch(() => null);
+}
+export function textoComoLienzo(t) {
+    const { lienzo, aspecto, altoEnLetras } = textoListo(t);
+    return { lienzo, aspecto, altoEnLetras };
 }
 
 // Lo que se pega en la esfera: ImageData de la imagen o del texto.

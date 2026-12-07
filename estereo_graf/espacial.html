@@ -132,7 +132,7 @@
 
             <section class="viewer-group">
                 <h3 class="sidebar-section-title">Exportar</h3>
-                <button type="button" id="btn-exportar" class="viewer-btn" title="Los trazos 3D como modelo GLB, en metros y agrupados por capa, para montar en una sala de in_SITE. El piso, la superficie de dibujo y el entorno no se incluyen.">Exportar</button>
+                <button type="button" id="btn-exportar" class="viewer-btn" title="Los trazos, imágenes y textos 3D como modelo GLB, en metros y agrupados por capa, para montar en una sala de in_SITE. El piso, la superficie de dibujo y el entorno no se incluyen.">Exportar</button>
             </section>
 
             <p id="estado-mensaje" class="eg-estado" role="status" aria-live="polite"></p>
@@ -158,20 +158,31 @@
 
             <section class="viewer-group">
                 <h3 class="sidebar-section-title">Herramientas</h3>
-                <div class="eg-fila eg-fila-3" role="group" aria-label="Herramienta">
+                <div class="eg-herramientas" role="group" aria-label="Herramienta">
                     <button type="button" class="viewer-btn eg-icono active-item" data-herramienta="lapiz" title="Lápiz" aria-label="Lápiz">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
                     </button>
                     <button type="button" class="viewer-btn eg-icono" data-herramienta="recta" title="Recta" aria-label="Recta">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="19" x2="19" y2="5"/><circle cx="5" cy="19" r="1.6"/><circle cx="19" cy="5" r="1.6"/></svg>
                     </button>
-                    <button type="button" class="viewer-btn eg-icono" data-herramienta="goma" title="Goma: borra el trazo entero que toca" aria-label="Goma">
+                    <button type="button" class="viewer-btn eg-icono" data-herramienta="goma" title="Goma: borra entero el trazo, la imagen o el texto que toca" aria-label="Goma">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
                     </button>
+                    <button type="button" class="viewer-btn eg-icono" data-herramienta="seleccionar" title="Seleccionar: tocá una imagen o un texto para moverlo y ajustarlo" aria-label="Seleccionar">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.04 4.69a.5.5 0 0 1 .65-.65l16 6.5a.5.5 0 0 1-.06.95l-6.13 1.58a2 2 0 0 0-1.43 1.43l-1.58 6.13a.5.5 0 0 1-.95.06z"/></svg>
+                    </button>
+                    <button type="button" class="viewer-btn eg-icono" data-herramienta="imagen" title="Imagen: elegí el archivo y tocá la superficie donde va" aria-label="Imagen">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                    </button>
+                    <button type="button" class="viewer-btn eg-icono" data-herramienta="texto" title="Texto: tocá la superficie donde va" aria-label="Texto">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+                    </button>
                 </div>
+                <input type="file" id="input-imagen" accept="image/*" hidden>
 
-                <!-- Ajustes del trazo; la goma borra trazos enteros y no los usa. -->
-                <p id="ayuda-herramienta" class="eg-nota hidden">Tocá un trazo para borrarlo entero.</p>
+                <!-- Ajustes según la herramienta: trazo (lápiz, recta), o los
+                     del elemento elegido (seleccionar). -->
+                <p id="ayuda-herramienta" class="eg-nota hidden"></p>
                 <div id="panel-trazo">
                     <div class="eg-pinceles eg-espacio" role="group" aria-label="Tipo de trazo">
                         <button type="button" class="viewer-btn eg-pincel active-item" data-pincel="tubo" title="Tubo: redondo y parejo" aria-label="Tubo"><canvas></canvas></button>
@@ -190,6 +201,47 @@
                         <input type="range" id="input-grosor" min="2" max="60" value="12">
                         <span id="valor-grosor" class="eg-valor">12 mm</span>
                     </label>
+                </div>
+
+                <div id="panel-elemento" class="eg-panel hidden">
+                    <div id="campos-texto" class="hidden">
+                        <textarea id="input-texto" class="eg-texto eg-espacio" rows="2" placeholder="Escribí el texto" aria-label="Texto"></textarea>
+                        <div class="eg-fila-4 eg-espacio" role="group" aria-label="Tipografía">
+                            <button type="button" class="viewer-btn eg-aa" data-fuente="geist" title="Geist">Aa</button>
+                            <button type="button" class="viewer-btn eg-aa" data-fuente="grotesk" title="Space Grotesk">Aa</button>
+                            <button type="button" class="viewer-btn eg-aa" data-fuente="serif" title="IBM Plex Serif">Aa</button>
+                            <button type="button" class="viewer-btn eg-aa" data-fuente="mono" title="IBM Plex Mono">Aa</button>
+                        </div>
+                        <div class="eg-fila-4 eg-espacio" role="group" aria-label="Peso y cursiva">
+                            <button type="button" class="viewer-btn eg-aa" data-peso="100" title="Fino">A</button>
+                            <button type="button" class="viewer-btn eg-aa" data-peso="400" title="Normal">A</button>
+                            <button type="button" class="viewer-btn eg-aa" data-peso="700" title="Negrita">A</button>
+                            <button type="button" class="viewer-btn eg-aa" id="btn-cursiva" title="Cursiva" aria-pressed="false">A</button>
+                        </div>
+                        <label class="eg-campo eg-campo-color">
+                            <span class="eg-etiqueta">Color</span>
+                            <input type="color" id="input-texto-color" value="#141414">
+                            <span id="valor-texto-color" class="eg-valor">#141414</span>
+                        </label>
+                    </div>
+                    <label class="eg-campo">
+                        <span class="eg-etiqueta">Tamaño</span>
+                        <input type="range" id="input-elemento-tamano" min="5" max="150" step="1">
+                        <span id="valor-elemento-tamano" class="eg-valor"></span>
+                    </label>
+                    <label class="eg-campo">
+                        <span class="eg-etiqueta">Giro</span>
+                        <input type="range" id="input-elemento-giro" min="-180" max="180" step="1">
+                        <span id="valor-elemento-giro" class="eg-valor"></span>
+                    </label>
+                    <label class="eg-campo">
+                        <span class="eg-etiqueta">Opacidad</span>
+                        <input type="range" id="input-elemento-opacidad" min="5" max="100" step="1">
+                        <span id="valor-elemento-opacidad" class="eg-valor"></span>
+                    </label>
+                    <button type="button" id="btn-quitar-elemento" class="viewer-btn eg-icono eg-espacio" title="Quitar" aria-label="Quitar">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+                    </button>
                 </div>
             </section>
 
