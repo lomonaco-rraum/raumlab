@@ -130,7 +130,7 @@
 
         <div class="settings-group">
           <h3 class="settings-heading">Operación</h3>
-          <div class="picker" id="picker-operacion">
+          <div class="picker picker-operacion" id="picker-operacion">
             <button type="button" class="picker-boton" aria-haspopup="listbox" aria-expanded="false">
               <span class="picker-boton-label">Mapa de cubos → Equirectangular</span>
               <span class="picker-chevron" aria-hidden="true">▾</span>
@@ -362,11 +362,26 @@
           <button type="button" class="orient-btn" data-sub="recorrido">Recorrido</button>
         </div>
 
-        <div class="cube-face">
-          <button type="button" class="file-btn" data-target="eqr">+</button>
-          <span>Equirectangular</span>
-          <input type="file" id="eqr" accept="image/*" style="display:none;">
+        <!-- Mismo selector de Operación que en "Mapa de cubos →
+             Equirectangular": antes no estaba acá y, una vez elegida esta
+             operación, no había forma de volver sin recargar la página. -->
+        <div class="settings-group">
+          <h3 class="settings-heading">Operación</h3>
+          <div class="picker picker-operacion" id="picker-operacion-eq">
+            <button type="button" class="picker-boton" aria-haspopup="listbox" aria-expanded="false">
+              <span class="picker-boton-label">Equirectangular → Mapa de cubos</span>
+              <span class="picker-chevron" aria-hidden="true">▾</span>
+            </button>
+            <ul class="picker-lista" role="listbox" hidden>
+              <li role="option"><button type="button" class="picker-opcion tab-btn" data-target="cm2eq">Mapa de cubos → Equirectangular</button></li>
+              <li role="option"><button type="button" class="picker-opcion tab-btn" data-target="eq2cm">Equirectangular → Mapa de cubos</button></li>
+            </ul>
+          </div>
         </div>
+
+        <!-- Mismo formato de carga que Visualizar. -->
+        <button type="button" class="btn-text btn-full" id="eqr-abrir">Abrir panorama (.JPG / .PNG)</button>
+        <input type="file" id="eqr" accept="image/*" style="display:none;">
 
         <div class="actions">
           <button id="build-eqr" class="btn-text">Crear Cubemap</button>

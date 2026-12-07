@@ -1227,6 +1227,23 @@ wireSwitcher('.mode-btn', 'mode', '.mode-content', targetId => {
 
 wireSwitcher('.tab-btn', 'target', '.tab-content', targetId => {
   targetId === 'eq2cm' ? reanudarVisor(viewerEqr) : pausarVisor(viewerEqr);
+  // Hay un selector de Operación en cada pantalla (CM→EQ y EQ→CM): los dos
+  // tienen que mostrar la operación elegida.
+  const opcion = document.querySelector('.tab-btn[data-target="' + targetId + '"]');
+  document.querySelectorAll('.picker-operacion .picker-boton-label').forEach(l => {
+    l.textContent = opcion.textContent.trim();
+  });
+});
+
+// Equirectangular → Mapa de cubos: botón de carga con el mismo formato que
+// Visualizar (antes era el cuadrado "+"); el nombre del archivo elegido se
+// muestra en el estado, porque el botón no lleva miniatura.
+document.getElementById('eqr-abrir').addEventListener('click', () => {
+  document.getElementById('eqr').click();
+});
+document.getElementById('eqr').addEventListener('change', e => {
+  const f = e.target.files && e.target.files[0];
+  if (f) setStatus('status-eqr', 'Cargado: ' + f.name);
 });
 
 // Saltar directo a un modo por hash ("#mode=mode-crear") — lo usa el

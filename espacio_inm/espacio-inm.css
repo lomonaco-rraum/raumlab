@@ -720,7 +720,7 @@ html, body.rc-body {
    visor y lo corría hacia arriba al centrarlo; overflow: hidden lo evita
    (mismo criterio que .rec-visor), así Visualizar → Panorama y → Recorrido
    quedan a la misma altura. */
-#viewer-solo { overflow: hidden; }
+#viewer, #viewer-eqr, #viewer-solo, #viewer-coleccion { overflow: hidden; }
 
 #viewer, #viewer-eqr, #viewer-solo, #viewer-coleccion {
   width: 100%;
@@ -999,10 +999,18 @@ html, body.rc-body {
 }
 .rec-plano-punto.active { background: #fff; transform: scale(1.25); }
 
+/* En escritorio, Editar | Recorrer flota arriba del visor sin ocupar
+   lugar: así el visor del editor queda a la misma altura que los demás
+   visores del módulo. En celular vuelve a ocupar su lugar (ver Mobile). */
+#mode-crear-recorrido .viewer-panel { position: relative; }
 .rec-modos {
   display: flex;
   gap: 8px;
   justify-content: center;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
   margin-bottom: 12px;
 }
 
@@ -1157,6 +1165,7 @@ html, body.rc-body {
   /* Recorrido: la lista no necesita scroll propio (la página scrollea);
      el plano se ve más grande; dentro del visor (chico en celular) la
      ficha ocupa todo el visor y el plano chico se achica. */
+  .rec-modos { position: static; }
   .rec-lista { overflow: visible; }
   .rec-plano-marco img { max-height: 260px; }
   .rec-minimapa { width: 28%; bottom: 48px; left: 6px; }
