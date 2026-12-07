@@ -543,8 +543,8 @@ function afinado(puntos, T, minimo) {
 }
 
 // Geometría según el tipo de trazo (los trazos sin pincel son tubos).
-//   tubo   (Cilíndrico) diámetro = grosor, parejo: no sigue la presión
-//   tinta  (Trazo) tubo según la presión, que se afina en las puntas
+//   tubo   (Cilíndrico) diámetro = grosor, según la presión; puntas romas
+//   tinta  (Trazo) igual, pero se afina en las puntas
 //   cinta  trazo chato de ancho = 2 × grosor, apoyado sobre la superficie
 function geometriaDe(trazo) {
     const pres = trazo.puntos.map((p) => factorPresion(p[3]));
@@ -554,9 +554,12 @@ function geometriaDe(trazo) {
         return geometriaCinta(trazo.puntos, pres.map((f, i) => base * f * af[i]), trazo.normales);
     }
     const base = trazo.grosor / 2000;
-    if (trazo.pincel !== 'tinta') return geometriaTubo(trazo.puntos, trazo.puntos.map(() => base));
-    const af = afinado(trazo.puntos, Math.max(0.03, base * 24), 0.12);
-    return geometriaTubo(trazo.puntos, pres.map((f, i) => base * f * af[i]));
+    let radios = pres.map((f) => base * f);
+    if (trazo.pincel === 'tinta') {
+        const af = afinado(trazo.puntos, Math.max(0.03, base * 24), 0.12);
+        radios = radios.map((r, i) => r * af[i]);
+    }
+    return geometriaTubo(trazo.puntos, radios);
 }
 
 function crearMalla(trazo) {
