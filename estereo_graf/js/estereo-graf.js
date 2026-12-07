@@ -1020,20 +1020,28 @@ superficie.addEventListener('pointerdown', (e) => {
     }
     if (e.pointerType === 'touch' && punteros.size > 2) return;
 
-    // Mouse: botón derecho o del medio para mirar alrededor.
-    if (e.pointerType === 'mouse' && e.button !== 0) {
-        if (estado.vista === 'interior') gesto = { tipo: 'mouse', x: e.clientX, y: e.clientY };
+    // Arrastrar la vista: con el botón derecho o el de la rueda, o con la
+    // herramienta Mover vista (izquierdo o un dedo). En la vista plana
+    // desplaza el mapa acercado; desde adentro, mira alrededor.
+    if ((e.pointerType === 'mouse' && e.button !== 0) || estado.herramienta === 'vista') {
+        if (!gesto) gesto = { tipo: 'arrastre', id: e.pointerId, x: e.clientX, y: e.clientY };
         return;
     }
     if (gesto) return;
     empezarDibujo(e);
 });
 
+function arrastrarVista(dx, dy) {
+    if (estado.vista === 'interior') vistaInterior.girar(dx, dy);
+    else desplazarPlano(dx, dy);
+}
+
 superficie.addEventListener('pointermove', (e) => {
     if (punteros.has(e.pointerId)) punteros.set(e.pointerId, { x: e.clientX, y: e.clientY, tipo: e.pointerType });
 
-    if (gesto && gesto.tipo === 'mouse') {
-        vistaInterior.girar(e.clientX - gesto.x, e.clientY - gesto.y);
+    if (gesto && gesto.tipo === 'arrastre') {
+        if (e.pointerId !== gesto.id) return;
+        arrastrarVista(e.clientX - gesto.x, e.clientY - gesto.y);
         gesto.x = e.clientX;
         gesto.y = e.clientY;
         return;
@@ -1043,8 +1051,9 @@ superficie.addEventListener('pointermove', (e) => {
         if (estado.vista === 'interior') {
             vistaInterior.girar(g.cx - gesto.cx, g.cy - gesto.cy);
             if (gesto.dist > 0 && g.dist > 0) vistaInterior.acercar(gesto.dist / g.dist);
-        } else if (gesto.dist > 0 && g.dist > 0) {
-            acercarPlano(g.dist / gesto.dist, g.cx, g.cy);
+        } else {
+            if (gesto.dist > 0 && g.dist > 0) acercarPlano(g.dist / gesto.dist, g.cx, g.cy);
+            desplazarPlano(g.cx - gesto.cx, g.cy - gesto.cy);
         }
         Object.assign(gesto, g);
         return;
@@ -1057,7 +1066,7 @@ superficie.addEventListener('pointermove', (e) => {
 function soltar(e) {
     punteros.delete(e.pointerId);
     if (gesto) {
-        if (gesto.tipo === 'mouse' || punteros.size === 0) gesto = null;
+        if ((gesto.tipo === 'arrastre' && e.pointerId === gesto.id) || punteros.size === 0) gesto = null;
         return;
     }
     if (e.pointerId === punteroDibujo) terminarDibujo();
@@ -1083,6 +1092,13 @@ function aplicarZoomPlano() {
     zoomPlano.ox = Math.max(-maxX, Math.min(maxX, zoomPlano.ox));
     zoomPlano.oy = Math.max(-maxY, Math.min(maxY, zoomPlano.oy));
     lienzo.style.transform = z === 1 ? '' : `translate(${zoomPlano.ox}px, ${zoomPlano.oy}px) scale(${z})`;
+}
+
+// Desplazar: solo tiene efecto con el mapa acercado (nunca se va del encuadre).
+function desplazarPlano(dx, dy) {
+    zoomPlano.ox += dx;
+    zoomPlano.oy += dy;
+    aplicarZoomPlano();
 }
 
 function acercarPlano(factor, clientX, clientY) {
@@ -1120,12 +1136,20 @@ function ajustarLienzoPlano() {
 new ResizeObserver(ajustarLienzoPlano).observe(superficie);
 
 const TACTIL = ES_MOVIL || matchMedia('(pointer: coarse)').matches;
-const AYUDA_VISTA = {
-    plana: TACTIL ? 'Dos dedos para acercar' : 'Rueda para acercar',
-    interior: TACTIL
-        ? 'Un dedo dibuja · dos dedos miran alrededor y acercan'
-        : 'Clic derecho y arrastrar para mirar alrededor · rueda para acercar'
-};
+function actualizarAyudaVista() {
+    const navegando = estado.herramienta === 'vista';
+    let t;
+    if (estado.vista === 'interior') {
+        t = TACTIL
+            ? (navegando ? 'Un dedo mira alrededor · dos dedos, también acercan' : 'Un dedo dibuja · dos dedos miran alrededor y acercan')
+            : (navegando ? 'Arrastrá para mirar alrededor · rueda: acercar' : 'Clic derecho y arrastrar: mirar alrededor · rueda: acercar');
+    } else {
+        t = TACTIL
+            ? (navegando ? 'Un dedo desplaza · dos dedos acercan y desplazan' : 'Dos dedos: acercar y desplazar')
+            : (navegando ? 'Arrastrá para desplazar · rueda: acercar' : 'Rueda: acercar · clic derecho o de la rueda: desplazar');
+    }
+    $('ayuda-vista').textContent = t;
+}
 
 function cambiarVista(vista) {
     cancelarTrazo();
@@ -1133,7 +1157,7 @@ function cambiarVista(vista) {
     lienzo.classList.toggle('hidden', vista !== 'plana');
     contenedorInterior.classList.toggle('hidden', vista !== 'interior');
     document.querySelectorAll('[data-vista]').forEach((b) => b.classList.toggle('active', b.dataset.vista === vista));
-    $('ayuda-vista').textContent = AYUDA_VISTA[vista];
+    actualizarAyudaVista();
     if (vista === 'interior') {
         vistaInterior.ajustarTamano();
         vistaInterior.actualizarTextura();
@@ -1157,7 +1181,9 @@ function elegirHerramienta(h) {
     if (dibuja && h !== 'goma') dibujarMuestrasPinceles();
     if (h !== 'seleccionar') deseleccionarImagen();
     if (h !== 'imagen') imagenPendiente = null;
+    superficie.classList.toggle('eg-navegando', h === 'vista');
     actualizarAyudaHerramienta();
+    actualizarAyudaVista();
 }
 
 function actualizarAyudaHerramienta() {

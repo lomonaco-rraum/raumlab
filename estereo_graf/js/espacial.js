@@ -89,10 +89,22 @@ const controles = new OrbitControls(camara, renderer.domElement);
 controles.target.set(0, 1.2, 0);
 controles.enableDamping = true;
 controles.dampingFactor = 0.08;
-// El clic izquierdo (y un dedo) dibuja: la vista se mueve con el derecho
-// (girar), la rueda (acercar), el clic de la rueda (desplazar) y dos dedos.
-controles.mouseButtons = { LEFT: -1, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
-controles.touches = { ONE: -1, TWO: THREE.TOUCH.DOLLY_ROTATE };
+// Navegación: rueda = acercar; clic derecho o de la rueda = desplazar;
+// girar = clic izquierdo (o un dedo) con la herramienta Mover vista. Con las
+// demás herramientas, el izquierdo y un dedo dibujan. Dos dedos: girar y
+// acercar. A la altura de los ojos no se desplaza: el derecho mira alrededor.
+function configurarControles() {
+    const navegando = estado.herramienta === 'vista';
+    const enOjos = !!vistaGeneral;
+    controles.mouseButtons = {
+        LEFT: navegando ? THREE.MOUSE.ROTATE : -1,
+        MIDDLE: THREE.MOUSE.PAN,
+        RIGHT: enOjos ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN
+    };
+    controles.touches = { ONE: navegando ? THREE.TOUCH.ROTATE : -1, TWO: THREE.TOUCH.DOLLY_ROTATE };
+    superficie.classList.toggle('eg-navegando', navegando);
+    actualizarAyudaVista();
+}
 controles.update();
 
 /* ------------------------------------------------ caja de navegación */
@@ -265,7 +277,7 @@ function alternarOjos() {
     }
     controles.update();
     $('btn-ojos').checked = !!vistaGeneral;
-    actualizarAyudaVista();
+    configurarControles();
 }
 
 /* ------------------------------------------------------- entorno 360° */
@@ -1542,6 +1554,8 @@ lienzo.addEventListener('pointerdown', (e) => {
         return;
     }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    // Mover vista: el arrastre lo maneja OrbitControls (girar).
+    if (estado.herramienta === 'vista') return;
 
     // Dibujando la curva de la traza: el trazo no va a ninguna capa.
     if (estado.armandoTraza) {
@@ -1640,10 +1654,21 @@ lienzo.addEventListener('pointercancel', (e) => {
 });
 
 function actualizarAyudaVista() {
+    const navegando = estado.herramienta === 'vista';
     let t;
-    if (vistaGeneral) t = TACTIL ? 'Un dedo dibuja · dos dedos miran alrededor' : 'Clic derecho y arrastrar: mirar alrededor';
-    else if (camara === camParalela) t = TACTIL ? 'Vista paralela · dos dedos acercan; girando vuelve a perspectiva' : 'Vista paralela · rueda: acercar · clic derecho: girar (vuelve a perspectiva)';
-    else t = TACTIL ? 'Un dedo dibuja · dos dedos giran y acercan' : 'Clic derecho: girar · rueda: acercar · clic de la rueda: desplazar';
+    if (vistaGeneral) {
+        t = TACTIL
+            ? (navegando ? 'Un dedo o dos miran alrededor' : 'Un dedo dibuja · dos dedos miran alrededor')
+            : (navegando ? 'Arrastrá para mirar alrededor' : 'Clic derecho y arrastrar: mirar alrededor');
+    } else if (camara === camParalela) {
+        t = TACTIL
+            ? 'Vista paralela · dos dedos acercan; girando vuelve a perspectiva'
+            : (navegando ? 'Vista paralela · arrastrá para girar (vuelve a perspectiva) · rueda: acercar · clic derecho: desplazar' : 'Vista paralela · rueda: acercar · clic derecho: desplazar · para girar, Mover vista');
+    } else if (TACTIL) {
+        t = navegando ? 'Un dedo gira · dos dedos giran y acercan' : 'Un dedo dibuja · dos dedos giran y acercan';
+    } else {
+        t = navegando ? 'Arrastrá para girar · rueda: acercar · clic derecho: desplazar' : 'Rueda: acercar · clic derecho o de la rueda: desplazar · para girar, Mover vista';
+    }
     $('ayuda-vista').textContent = t;
 }
 actualizarAyudaVista();
@@ -1655,6 +1680,7 @@ actualizarAyudaVista();
 function elegirHerramienta(h) {
     estado.herramienta = h;
     document.querySelectorAll('[data-herramienta]').forEach((x) => x.classList.toggle('active-item', x.dataset.herramienta === h));
+    configurarControles();
     const dibuja = h === 'lapiz' || h === 'recta';
     $('panel-trazo').classList.toggle('hidden', !dibuja);
     if (dibuja) dibujarMuestrasTrazos();
@@ -2149,6 +2175,7 @@ function animar() {
 
 /* ---------------------------------------------------------------- inicio */
 
+configurarControles();
 aplicarVisibilidadEscena();
 documentoVacio();
 animar();
