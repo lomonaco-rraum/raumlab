@@ -365,12 +365,16 @@ body {
     font-weight: 100;
 }
 
+/* Subtítulo con el mismo estilo de letra que la etiqueta de versión
+   (.card-status: mayúsculas espaciadas), un poco más grande para leerse:
+   se distingue del cuerpo de la descripción. */
 .module-row .card-lede {
     max-width: 720px;
-    font-size: 0.9rem;
+    font-size: 0.72rem;
     color: var(--text-color);
-    font-weight: 100;
-    margin-bottom: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 6px;
 }
 
 .module-row .card-detail {
@@ -383,6 +387,16 @@ body {
 
 .card-more {
     max-width: 720px;
+}
+
+/* En escritorio el texto termina antes de donde empieza "Comenzar" (que va
+   alineado a la derecha): reserva ~el ancho del botón. */
+@media (min-width: 601px) {
+    .module-row .card-lede,
+    .module-row .card-detail,
+    .card-more {
+        max-width: min(720px, calc(100% - 8rem));
+    }
 }
 
 /* Sin la flechita/triángulo nativo de <summary> — "Ver más" hace de
