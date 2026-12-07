@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 
 // Rótulos de las caras, en el orden de BoxGeometry: +x, -x, +y, -y, +z, -z.
-const ROTULOS = ['DERECHA', 'IZQUIERDA', 'SUPERIOR', 'ABAJO', 'FRENTE', 'ATRÁS'];
+const ROTULOS = ['DERECHA', 'IZQUIERDA', 'SUPERIOR', 'INFERIOR', 'FRENTE', 'ATRÁS'];
 // Plano de dibujo de cada cara (mismo orden).
 const PLANO_DE_CARA = ['lateral', 'lateral', 'planta', 'planta', 'frente', 'frente'];
 const BORDE = 0.17; // franja de los vértices (y aristas), en fracción del lado (1)
@@ -22,9 +22,11 @@ function texturaCara(rotulo, marcada) {
     const ctx = c.getContext('2d');
     ctx.fillStyle = marcada ? '#dcdcdc' : '#ffffff';
     ctx.fillRect(0, 0, 128, 128);
-    ctx.strokeStyle = '#141414';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(1.5, 1.5, 125, 125);
+    // Borde fino y gris: cada arista la dibujan las dos caras que la
+    // comparten, así que suma; en negro pleno quedaba muy marcada.
+    ctx.strokeStyle = 'rgba(20, 20, 20, 0.3)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(0.75, 0.75, 126.5, 126.5);
     ctx.fillStyle = '#141414';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
