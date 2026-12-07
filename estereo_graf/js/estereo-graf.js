@@ -22,7 +22,7 @@ import { angulo, arcosGrilla } from './cubo.js';
 import { crearProyeccionCubo, crearProyeccionEqui } from './proyecciones.js';
 import {
     baseImagen, cargarImagen, crearDibujante, dibujarFondo, dibujarMuestraPincel, direccionEnImagen,
-    esElemento, esTexto, fotoDe, opacidadDe, prepararImagenes, restaurarFoto, tipoDeFondo, uvEnImagen
+    esElemento, esEspacial, esTexto, fotoDe, opacidadDe, prepararImagenes, restaurarFoto, tipoDeFondo, uvEnImagen
 } from './trazos2d.js';
 import { crearVistaInterior } from './vistaInterior.js';
 import { pdfConImagen } from './pdf.js';
@@ -200,10 +200,11 @@ const { dibujarSegmento, prepararContexto, dibujarTrazo, enVivo, borrador } = cr
 let opacidadTemporal = 1;
 let selladorVivo = null; // pincel en curso: sella de a tramos en el temporal
 
-function rasterizarCapa(capa) {
+// `excepto`: un trazo que se está arrastrando (se pinta aparte, encima).
+function rasterizarCapa(capa, excepto = null) {
     const ctx = capa.canvas.getContext('2d');
     ctx.clearRect(0, 0, W, H);
-    capa.trazos.forEach((t) => dibujarTrazo(ctx, t));
+    capa.trazos.forEach((t) => t !== excepto && dibujarTrazo(ctx, t));
 }
 
 /* ----------------------------------------------------------------- capas */
@@ -502,7 +503,7 @@ function empezarDibujo(e) {
     punteroDibujo = e.pointerId;
     const d = direccionDeEvento(e);
     if (estado.herramienta === 'seleccionar') {
-        tomarImagen(d);
+        tomarImagen(d, e);
         return;
     }
     if (estado.herramienta === 'imagen' || estado.herramienta === 'texto') {
@@ -560,6 +561,10 @@ function seguirDibujo(e) {
 function terminarDibujo() {
     if (estado.herramienta === 'seleccionar' || estado.herramienta === 'imagen' || estado.herramienta === 'texto') {
         if (arrastreImagen) cerrarCambio();
+        if (arrastreTrazo) {
+            soltarTrazo();
+            cerrarCambio();
+        }
         arrastreImagen = null;
         punteroDibujo = null;
         return;
@@ -592,6 +597,10 @@ let repintadoImagenPendiente = false;
 
 function contornoImagen() {
     ctxTemporal.clearRect(0, 0, W, H);
+    if (trazoSel) {
+        if (trazoLevantado) dibujarTrazo(ctxTemporal, trazoSel);
+        dibujarHalo(ctxTemporal, trazoSel);
+    }
     if (imagenSel) {
         const base = baseImagen(imagenSel);
         const esquinas = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => direccionEnImagen(base, u, v));
@@ -632,9 +641,15 @@ function repintarImagen() {
 }
 
 function sincronizarPanelImagen() {
-    $('panel-elemento').classList.toggle('hidden', !imagenSel);
+    // Con un trazo elegido, del panel queda solo "Quitar".
+    $('panel-elemento').classList.toggle('hidden', !imagenSel && !trazoSel);
+    $('ajustes-elemento').classList.toggle('hidden', !imagenSel);
     actualizarAyudaHerramienta();
-    if (!imagenSel) return;
+    if (!imagenSel) {
+        $('campos-texto').classList.add('hidden');
+        $('btn-ajustar-cara').classList.add('hidden');
+        return;
+    }
     const texto = esTexto(imagenSel);
     $('campos-texto').classList.toggle('hidden', !texto);
     $('btn-ajustar-cara').classList.toggle('hidden', texto);
@@ -662,28 +677,40 @@ function sincronizarPanelImagen() {
 }
 
 function seleccionarImagen(item) {
+    trazoSel = null;
     imagenSel = item;
     sincronizarPanelImagen();
     contornoImagen();
 }
 
+// Suelta lo elegido (imagen, texto o trazo).
 function deseleccionarImagen() {
     cerrarCambio();
-    if (!imagenSel) return;
+    if (!imagenSel && !trazoSel) return;
+    if (trazoSel) soltarTrazo();
     imagenSel = null;
+    trazoSel = null;
     arrastreImagen = null;
     sincronizarPanelImagen();
     contornoImagen();
 }
 
-// Elige la imagen o el texto de más arriba de la capa activa bajo el puntero.
-function tomarImagen(d) {
+// Elige la imagen o el texto de más arriba de la capa activa bajo el
+// puntero; si no hay, el trazo más cercano.
+function tomarImagen(d, e) {
     const capa = capaActiva();
     const item = d && capa ? [...capa.trazos].reverse().find((t) => esElemento(t) && uvEnImagen(baseImagen(t), d)) : null;
     if (!item) {
+        const trazo = d && capa ? trazoBajo(capa, d, e) : null;
+        if (trazo) {
+            if (trazo !== trazoSel) seleccionarTrazo(trazo);
+            empezarCambio(trazo);
+            arrastreTrazo = d;
+            return;
+        }
         deseleccionarImagen();
-        const hay = capa && capa.trazos.some(esElemento);
-        mensaje(hay ? 'Tocá una imagen o un texto de la capa activa para ajustarlo.' : 'La capa activa no tiene imágenes ni textos.');
+        const hay = capa && capa.trazos.some((t) => esElemento(t) || esTrazoMovible(t));
+        mensaje(hay ? 'Tocá una imagen, un texto o un trazo de la capa activa.' : 'La capa activa está vacía.');
         return;
     }
     if (item !== imagenSel) seleccionarImagen(item);
@@ -703,7 +730,119 @@ function rotarComo(a, b, v) {
     return [0, 1, 2].map((i) => v[i] * c + kxv[i] * sn + k[i] * kv * (1 - c));
 }
 
+/* -------------------------------------------- elegir y mover trazos */
+
+// Con Seleccionar, si no hay imagen ni texto bajo el puntero, se toma el
+// trazo más cercano (de la capa activa). Arrastrarlo lo gira sobre la
+// esfera, igual que una imagen. Lo borrado con la goma no se mueve con él.
+let trazoSel = null;
+let arrastreTrazo = null; // última dirección mientras se arrastra
+let trazoLevantado = false; // ya se repintó la capa sin él
+
+const cruz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const escalar = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const unitario = (v) => {
+    const n = Math.hypot(v[0], v[1], v[2]) || 1;
+    return [v[0] / n, v[1] / n, v[2] / n];
+};
+
+// Distancia angular de d al arco de círculo máximo a→b.
+function distanciaAArco(a, b, d) {
+    const n = cruz(a, b);
+    const s = Math.hypot(...n);
+    if (s < 1e-9) return angulo(a, d);
+    const u = n.map((x) => x / s);
+    const sd = escalar(d, u);
+    const q = unitario([d[0] - sd * u[0], d[1] - sd * u[1], d[2] - sd * u[2]]);
+    if (escalar(cruz(a, q), u) >= 0 && escalar(cruz(q, b), u) >= 0) return Math.asin(Math.min(1, Math.abs(sd)));
+    return Math.min(angulo(a, d), angulo(b, d));
+}
+
+function distanciaATrazo(t, d) {
+    const pts = t.puntos.map((p) => unitario(p));
+    if (pts.length === 1) return angulo(pts[0], d);
+    let min = Infinity;
+    for (let i = 1; i < pts.length; i++) min = Math.min(min, distanciaAArco(pts[i - 1], pts[i], d));
+    return min;
+}
+
+function esTrazoMovible(t) {
+    return !esElemento(t) && !esEspacial(t) && t.herramienta !== 'goma' && t.puntos && t.puntos.length;
+}
+
+// El trazo más cercano a d, si está a menos de ~10 px de pantalla (más el
+// medio grosor del trazo).
+function trazoBajo(capa, d, e) {
+    const vecina = direccionDeEvento({ clientX: e.clientX + 10, clientY: e.clientY });
+    const tolPantalla = vecina ? angulo(d, vecina) : 0.02;
+    const radPorPx = (2 * Math.PI) / W;
+    let elegido = null, min = Infinity;
+    capa.trazos.forEach((t) => {
+        if (!esTrazoMovible(t)) return;
+        const dist = distanciaATrazo(t, d);
+        if (dist < tolPantalla + (t.grosor * ESCALA / 2) * radPorPx && dist <= min) {
+            min = dist;
+            elegido = t; // a igual distancia, el de más arriba
+        }
+    });
+    return elegido;
+}
+
+// Marca del trazo elegido: un halo gris translúcido a lo largo del trazo,
+// de ~8 px de pantalla a cada lado (el mapa se ve achicado: se convierte).
+const lienzoHalo = crearCanvas();
+function dibujarHalo(ctx, t) {
+    const h = lienzoHalo.getContext('2d');
+    h.clearRect(0, 0, W, H);
+    const mapaPorPantalla = lienzo.clientWidth ? W / lienzo.clientWidth : 1;
+    dibujarTrazo(h, {
+        herramienta: t.herramienta === 'recta' ? 'recta' : 'lapiz',
+        color: '#141414',
+        grosor: t.grosor + (16 * mapaPorPantalla) / ESCALA,
+        puntos: t.puntos.map((p) => [p[0], p[1], p[2], 0.5])
+    });
+    ctx.save();
+    ctx.globalAlpha = 0.22;
+    ctx.drawImage(lienzoHalo, 0, 0);
+    ctx.restore();
+}
+
+function seleccionarTrazo(t) {
+    imagenSel = null;
+    trazoSel = t;
+    sincronizarPanelImagen();
+    contornoImagen();
+}
+
+function arrastrarTrazo(d) {
+    if (!trazoSel || !arrastreTrazo || !d) return;
+    const capa = estado.capas.find((c) => c.trazos.includes(trazoSel));
+    if (!capa) return;
+    if (!trazoLevantado) {
+        // Mientras se arrastra, la capa se pinta sin él y él va encima.
+        rasterizarCapa(capa, trazoSel);
+        trazoLevantado = true;
+    }
+    trazoSel.puntos = trazoSel.puntos.map((p) => [...rotarComo(arrastreTrazo, d, p).map(r5), p[3]]);
+    arrastreTrazo = d;
+    contornoImagen();
+}
+
+function soltarTrazo() {
+    if (trazoLevantado) {
+        const capa = estado.capas.find((c) => c.trazos.includes(trazoSel));
+        if (capa) rasterizarCapa(capa);
+    }
+    trazoLevantado = false;
+    arrastreTrazo = null;
+    contornoImagen();
+}
+
 function arrastrarImagen(d) {
+    if (trazoSel) {
+        arrastrarTrazo(d);
+        return;
+    }
     if (!imagenSel || !arrastreImagen || !d) return;
     imagenSel.centro = rotarComo(arrastreImagen, d, imagenSel.centro).map(r5);
     arrastreImagen = d;
@@ -848,8 +987,8 @@ $('btn-ajustar-cara').addEventListener('click', () => {
 });
 
 $('btn-quitar-elemento').addEventListener('click', () => {
-    if (!imagenSel) return;
-    const item = imagenSel;
+    const item = imagenSel || trazoSel;
+    if (!item) return;
     const capa = estado.capas.find((c) => c.trazos.includes(item));
     deseleccionarImagen();
     if (!capa) return;
@@ -858,7 +997,7 @@ $('btn-quitar-elemento').addEventListener('click', () => {
     registrar({ tipo: 'borrar', capaId: capa.id, trazo: item, indice });
     rasterizarCapa(capa);
     refrescar();
-    mensaje(esTexto(item) ? 'Texto quitado.' : 'Imagen quitada.');
+    mensaje(esTexto(item) ? 'Texto quitado.' : esElemento(item) ? 'Imagen quitada.' : 'Trazo quitado.');
 });
 
 function datosGesto() {
@@ -1024,7 +1163,7 @@ function elegirHerramienta(h) {
 function actualizarAyudaHerramienta() {
     const h = estado.herramienta;
     let texto = '';
-    if (h === 'seleccionar' && !imagenSel) texto = 'Tocá una imagen o un texto de la capa activa para moverlo y ajustarlo.';
+    if (h === 'seleccionar' && !imagenSel && !trazoSel) texto = 'Tocá una imagen, un texto o un trazo de la capa activa para moverlo (las imágenes y los textos, también para ajustarlos).';
     else if (h === 'texto') texto = 'Tocá la plantilla donde va el texto.';
     else if (h === 'imagen') texto = imagenPendiente ? 'Tocá la plantilla donde va la imagen.' : 'Elegí el archivo de la imagen (tocá de nuevo el ícono si se cerró la ventana).';
     $('ayuda-herramienta').textContent = texto;

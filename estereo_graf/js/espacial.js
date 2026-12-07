@@ -1226,8 +1226,24 @@ const contorno = new THREE.LineLoop(
 contorno.renderOrder = 10;
 contorno.frustumCulled = false;
 
+// Marca de un trazo elegido: una funda gris translúcida un poco más gruesa.
+const MAT_HALO = new THREE.MeshBasicMaterial({ color: 0x141414, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide });
+const halo = new THREE.Mesh(new THREE.BufferGeometry(), MAT_HALO);
+halo.renderOrder = 9;
+
 function mostrarContorno() {
     const m = elementoSel && mallas.get(elementoSel);
+    if (m && !elementoSel.elemento) {
+        escena.remove(contorno);
+        halo.geometry.dispose();
+        const t = elementoSel;
+        // ~8 px de pantalla a cada lado (a la distancia del centro de giro).
+        const mmPorPx = (altoVisible() / (superficie.clientHeight || 1)) * 1000;
+        halo.geometry = geometriaDe({ ...t, grosor: t.grosor + 16 * mmPorPx, pincel: t.pincel === 'cinta' ? 'cinta' : 'tubo' });
+        if (halo.parent !== escena) escena.add(halo);
+        return;
+    }
+    escena.remove(halo);
     if (!m) {
         escena.remove(contorno);
         return;
@@ -1260,9 +1276,14 @@ function normalHaciaCamara(n, p) {
 }
 
 function sincronizarPanelElemento() {
+    // Con un trazo elegido, del panel queda solo "Quitar".
     $('panel-elemento').classList.toggle('hidden', !elementoSel);
+    $('ajustes-elemento').classList.toggle('hidden', !elementoSel?.elemento);
     actualizarAyudaHerramienta();
-    if (!elementoSel) return;
+    if (!elementoSel?.elemento) {
+        $('campos-texto').classList.add('hidden');
+        return;
+    }
     const texto = elementoSel.elemento === 'texto';
     $('campos-texto').classList.toggle('hidden', !texto);
     // Tamaño en metros: ancho de la imagen, o alto de la letra en el texto.
@@ -1299,35 +1320,98 @@ function deseleccionarElemento() {
     if (!elementoSel) return;
     elementoSel = null;
     arrastrandoElemento = false;
+    arrastreTrazo = null;
     mostrarContorno();
     sincronizarPanelElemento();
 }
 
 function repintarElemento() {
-    const m = elementoSel && mallas.get(elementoSel);
-    if (m) actualizarMallaElemento(m, elementoSel);
+    if (elementoSel) repintarTrazo(elementoSel);
     mostrarContorno();
 }
 
-// Seleccionar: la imagen o el texto de la capa activa bajo el puntero.
+// El trazo (no imagen ni texto) de la capa más cercano en pantalla al
+// puntero, a menos de 12 px: los tubos finos son difíciles de acertar.
+// Devuelve { trazo, punto } (el punto del trazo más cercano, en 3D).
+function trazoCercano(capa, x, y) {
+    const r = renderer.domElement.getBoundingClientRect();
+    const aPantalla = (v) => {
+        const p = v.clone().project(camara);
+        return [r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height, p.z];
+    };
+    let mejor = null, min = 12;
+    capa.trazos.forEach((t) => {
+        if (!esEspacial(t) || t.elemento) return;
+        const pts = t.puntos.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
+        const pp = pts.map(aPantalla);
+        for (let i = 0; i < pts.length; i++) {
+            const a = pp[i], b = pp[Math.min(i + 1, pts.length - 1)];
+            if (a[2] > 1 || b[2] > 1) continue; // detrás de la cámara
+            const dx = b[0] - a[0], dy = b[1] - a[1];
+            const k = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+            const dist = Math.hypot(a[0] + k * dx - x, a[1] + k * dy - y);
+            if (dist < min) {
+                min = dist;
+                mejor = { trazo: t, punto: pts[i].clone().lerp(pts[Math.min(i + 1, pts.length - 1)], k) };
+            }
+        }
+    });
+    return mejor;
+}
+
+// Arrastre de un trazo: se desliza sobre un plano que pasa por el punto
+// tomado, paralelo al plano de dibujo (o a la pantalla, si la superficie
+// es curva).
+let arrastreTrazo = null; // { plano: THREE.Plane, ultimo: THREE.Vector3 }
+
+// Seleccionar: la imagen, el texto o el trazo de la capa activa bajo el
+// puntero (las imágenes y los textos tienen prioridad).
 function tomarElemento(e) {
     const capa = capaActiva();
     rayoDesde(e.clientX, e.clientY);
-    const objetivos = capa.grupo.children.filter((m) => m.userData.trazo?.elemento);
-    const hit = raycaster.intersectObjects(objetivos, false)[0];
-    if (!hit) {
+    const hits = raycaster.intersectObjects(capa.grupo.children, false);
+    const hitElemento = hits.find((h) => h.object.userData.trazo?.elemento);
+    let item = hitElemento?.object.userData.trazo;
+    let punto = null;
+    if (!item) {
+        const cerca = hits[0] ? { trazo: hits[0].object.userData.trazo, punto: hits[0].point } : trazoCercano(capa, e.clientX, e.clientY);
+        if (cerca) ({ trazo: item, punto } = cerca);
+    }
+    if (!item) {
         deseleccionarElemento();
-        mensaje(objetivos.length ? 'Tocá una imagen o un texto de la capa activa para ajustarlo.' : 'La capa activa no tiene imágenes ni textos.');
+        mensaje(capa.trazos.some(esEspacial) ? 'Tocá una imagen, un texto o un trazo de la capa activa.' : 'La capa activa no tiene nada dibujado en 3D.');
         return;
     }
-    if (hit.object.userData.trazo !== elementoSel) seleccionarElemento(hit.object.userData.trazo);
+    if (item !== elementoSel) seleccionarElemento(item);
     empezarCambio(elementoSel); // si se arrastra, se puede deshacer
     arrastrandoElemento = true;
+    arrastreTrazo = null;
+    if (!item.elemento) {
+        const normal = estado.superficie === 'plano'
+            ? planoMatematico.normal.clone()
+            : camara.getWorldDirection(new THREE.Vector3());
+        arrastreTrazo = { plano: new THREE.Plane().setFromNormalAndCoplanarPoint(normal, punto), ultimo: punto.clone() };
+    }
 }
 
-// Arrastrar: el elemento se desliza sobre la superficie de dibujo activa.
+function moverTrazo(e) {
+    rayoDesde(e.clientX, e.clientY);
+    const p = raycaster.ray.intersectPlane(arrastreTrazo.plano, new THREE.Vector3());
+    if (!p) return;
+    const d = p.clone().sub(arrastreTrazo.ultimo);
+    arrastreTrazo.ultimo = p;
+    elementoSel.puntos = elementoSel.puntos.map((q) => [r4(q[0] + d.x), r4(q[1] + d.y), r4(q[2] + d.z), q[3]]);
+    repintarElemento();
+}
+
+// Arrastrar: la imagen o el texto se desliza sobre la superficie de dibujo
+// activa; un trazo, sobre su plano de arrastre.
 function moverElemento(e) {
     if (!elementoSel) return;
+    if (!elementoSel.elemento) {
+        if (arrastreTrazo) moverTrazo(e);
+        return;
+    }
     const p = puntoEn(e.clientX, e.clientY, 0.5);
     if (!p) return;
     elementoSel.posicion = p.slice(0, 3);
@@ -1424,7 +1508,7 @@ $('input-texto-color').addEventListener('change', () => cerrarCambio());
 
 [['tamano', (v) => v], ['giro', (v) => v], ['opacidad', (v) => v / 100]].forEach(([id, conv]) => {
     $(`input-elemento-${id}`).addEventListener('input', (e) => {
-        if (!elementoSel) return;
+        if (!elementoSel?.elemento) return;
         empezarCambio(elementoSel);
         elementoSel[id] = conv(Number(e.target.value));
         sincronizarPanelElemento();
@@ -1443,7 +1527,7 @@ $('btn-quitar-elemento').addEventListener('click', () => {
     if (!capa) return;
     const indice = sacarTrazo(capa, item);
     registrar({ tipo: 'borrar', capaId: capa.id, trazo: item, indice });
-    mensaje(item.elemento === 'texto' ? 'Texto quitado.' : 'Imagen quitada.');
+    mensaje(item.elemento === 'texto' ? 'Texto quitado.' : item.elemento ? 'Imagen quitada.' : 'Trazo quitado.');
 });
 
 const lienzo = renderer.domElement;
@@ -1584,7 +1668,7 @@ function actualizarAyudaHerramienta() {
     let texto = '';
     // La goma borra entero lo que toca: no usa tipo, color ni grosor.
     if (h === 'goma') texto = 'Tocá un trazo, una imagen o un texto para borrarlo entero.';
-    else if (h === 'seleccionar' && !elementoSel) texto = 'Tocá una imagen o un texto de la capa activa para moverlo y ajustarlo.';
+    else if (h === 'seleccionar' && !elementoSel) texto = 'Tocá una imagen, un texto o un trazo de la capa activa para moverlo (las imágenes y los textos, también para ajustarlos).';
     else if (h === 'texto') texto = 'Tocá la superficie de dibujo donde va el texto.';
     else if (h === 'imagen') texto = imagenPendiente ? 'Tocá la superficie de dibujo donde va la imagen.' : 'Elegí el archivo de la imagen (tocá de nuevo el ícono si se cerró la ventana).';
     $('ayuda-herramienta').textContent = texto;
