@@ -14,6 +14,64 @@ import { CARAS, IDS_CARAS, angulo, normalizar, slerp } from './cubo.js';
 
 export const esEspacial = (trazo) => trazo.tipo === 'espacial';
 export const esImagen = (trazo) => trazo.tipo === 'imagen';
+export const esTexto = (trazo) => trazo.tipo === 'texto';
+// Imágenes y textos: elementos que se eligen, mueven y ajustan.
+export const esElemento = (trazo) => esImagen(trazo) || esTexto(trazo);
+
+/* ---------------------------------------------------- textos insertados */
+
+// Un texto es como una imagen: se escribe en un lienzo con su tipografía y
+// color, y ese lienzo se pega en la esfera.
+//   { tipo: 'texto', texto, fuente: geist|grotesk|serif|mono, peso: 100|400|700,
+//     cursiva, color, centro, tamano: alto de la letra en grados, giro, opacidad }
+export const FUENTES = {
+    geist: '"Geist", sans-serif',
+    grotesk: '"Space Grotesk", sans-serif',
+    serif: '"IBM Plex Serif", serif',
+    mono: '"IBM Plex Mono", monospace'
+};
+const CUERPO = 160;      // px de la letra en el lienzo intermedio
+const INTERLINEA = 1.25;
+
+const fuenteCSS = (t) => `${t.cursiva ? 'italic ' : ''}${t.peso || 400} ${CUERPO}px ${FUENTES[t.fuente] || FUENTES.geist}`;
+
+const textosListos = new Map(); // clave → { datos, alto, aspecto }
+
+function textoListo(t) {
+    const clave = JSON.stringify([t.texto, t.fuente, t.peso, t.cursiva, t.color]);
+    if (textosListos.has(clave)) return textosListos.get(clave);
+    const lineas = String(t.texto || ' ').split('\n');
+    const c = document.createElement('canvas');
+    let ctx = c.getContext('2d');
+    ctx.font = fuenteCSS(t);
+    const ancho = Math.max(...lineas.map((l) => ctx.measureText(l || ' ').width));
+    const margen = Math.round(CUERPO * 0.25);
+    c.width = Math.min(8192, Math.ceil(ancho + 2 * margen));
+    c.height = Math.ceil(lineas.length * CUERPO * INTERLINEA + 2 * margen);
+    ctx = c.getContext('2d');
+    ctx.font = fuenteCSS(t);
+    ctx.fillStyle = t.color || '#141414';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    lineas.forEach((l, i) => ctx.fillText(l, c.width / 2, margen + (i + 0.5) * CUERPO * INTERLINEA));
+    const listo = {
+        datos: ctx.getImageData(0, 0, c.width, c.height),
+        // Alto total en "letras": para pasar el tamaño (alto de la letra) a
+        // alto del rectángulo.
+        altoEnLetras: c.height / CUERPO,
+        aspecto: c.height / c.width
+    };
+    // Mientras se escribe se generan muchas versiones: no acumular.
+    if (textosListos.size > 40) textosListos.clear();
+    textosListos.set(clave, listo);
+    return listo;
+}
+
+// Lo que se pega en la esfera: ImageData de la imagen o del texto.
+function fuenteDe(item) {
+    if (esTexto(item)) return textoListo(item).datos;
+    return imagenesListas.get(item.dataURL) || null;
+}
 
 /* ------------------------------------------------- imágenes insertadas */
 
@@ -28,13 +86,16 @@ export const esImagen = (trazo) => trazo.tipo === 'imagen';
 
 const imagenesListas = new Map(); // dataURL → ImageData
 
-// Hay que llamarla antes de pintar capas con imágenes (decodificar es
-// asincrónico y pintar no).
+// Hay que llamarla antes de pintar capas con imágenes o textos (decodificar
+// imágenes y cargar tipografías es asincrónico, y pintar no).
 export async function prepararImagenes(capas) {
     const pendientes = new Set();
+    const fuentes = new Set();
     capas.forEach((c) => c.trazos.forEach((t) => {
         if (esImagen(t) && !imagenesListas.has(t.dataURL)) pendientes.add(t.dataURL);
+        if (esTexto(t)) fuentes.add(fuenteCSS(t));
     }));
+    await Promise.all([...fuentes].map((f) => document.fonts.load(f).catch(() => null)));
     await Promise.all([...pendientes].map(async (url) => {
         try {
             const img = await cargarImagen(url);
@@ -59,6 +120,14 @@ export function baseImagen(item) {
     const cg = Math.cos(g), sg = Math.sin(g);
     const e1 = [d1[0] * cg + d2[0] * sg, d1[1] * cg + d2[1] * sg, d1[2] * cg + d2[2] * sg];
     const e2 = [d2[0] * cg - d1[0] * sg, d2[1] * cg - d1[1] * sg, d2[2] * cg - d1[2] * sg];
+    if (esTexto(item)) {
+        // Texto: el tamaño es el alto de la letra (en grados).
+        const { altoEnLetras, aspecto } = textoListo(item);
+        const alto = Math.min(170, item.tamano * altoEnLetras);
+        const hh = Math.tan((alto * Math.PI / 180) / 2);
+        return { c, e1, e2, hw: hh / aspecto, hh };
+    }
+    // Imagen: el tamaño es el ancho (en grados).
     const hw = Math.tan((item.tamano * Math.PI / 180) / 2);
     return { c, e1, e2, hw, hh: hw * item.aspecto };
 }
@@ -136,7 +205,7 @@ function regionesImagen(P, base) {
 // dirección corta el plano de la imagen, y de ahí el color. Todo con números
 // sueltos, sin crear arreglos, porque son millones de píxeles.
 function dibujarImagen(P, ctx, item, paso = 1) {
-    const fuente = imagenesListas.get(item.dataURL);
+    const fuente = fuenteDe(item);
     if (!fuente) return;
     const b = baseImagen(item);
     const { c, e1, e2, hw, hh } = b;
@@ -461,7 +530,7 @@ export function crearDibujante(P, escala) {
 
     function dibujarTrazo(ctx, trazo) {
         if (esEspacial(trazo)) return;
-        if (esImagen(trazo)) {
+        if (esElemento(trazo)) {
             dibujarImagen(P, ctx, trazo, trazo === imagenBorrador ? 3 : 1);
             return;
         }
@@ -509,6 +578,32 @@ export function crearDibujante(P, escala) {
     }
 
     return { dibujarSegmento, prepararContexto, dibujarTrazo, enVivo, borrador };
+}
+
+// Miniatura de un pincel para su botón: una onda pintada con el mismo motor
+// (en la cara de adelante de un cubo chico) y recortada al lienzo del botón.
+export function dibujarMuestraPincel(lienzo, pincel, color) {
+    const S = 256;
+    const P = crearProyeccionCubo(S);
+    const dib = crearDibujante(P, S / 1024);
+    const base = document.createElement('canvas');
+    base.width = P.W;
+    base.height = P.H;
+    const puntos = [];
+    for (let i = 0; i <= 40; i++) {
+        const t = i / 40;
+        const u = -0.8 + 1.6 * t, v = 0.13 * Math.sin(t * Math.PI * 2);
+        const d = normalizar([u, -v, -1]); // cara de adelante: (u, v) → dirección
+        puntos.push([d[0], d[1], d[2], 0.3 + 0.5 * Math.sin(t * Math.PI)]);
+    }
+    dib.dibujarTrazo(base.getContext('2d'), {
+        herramienta: 'lapiz', pincel: pincel === 'linea' ? undefined : pincel, color, grosor: 22, puntos
+    });
+    // Recorte: franja central de la cara de adelante.
+    const ancho = S * 0.9, alto = ancho * (lienzo.height / lienzo.width);
+    const ctx = lienzo.getContext('2d');
+    ctx.clearRect(0, 0, lienzo.width, lienzo.height);
+    ctx.drawImage(base, S + (S - ancho) / 2, S + (S - alto) / 2, ancho, alto, 0, 0, lienzo.width, lienzo.height);
 }
 
 export function cargarImagen(src) {

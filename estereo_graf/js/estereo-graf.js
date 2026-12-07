@@ -21,8 +21,8 @@
 import { angulo, arcosGrilla } from './cubo.js';
 import { crearProyeccionCubo, crearProyeccionEqui, reproyectar } from './proyecciones.js';
 import {
-    baseImagen, cargarImagen, crearDibujante, dibujarFondo, direccionEnImagen, esImagen, opacidadDe,
-    prepararImagenes, tipoDeFondo, uvEnImagen
+    baseImagen, cargarImagen, crearDibujante, dibujarFondo, dibujarMuestraPincel, direccionEnImagen,
+    esElemento, esTexto, opacidadDe, prepararImagenes, tipoDeFondo, uvEnImagen
 } from './trazos2d.js';
 import { crearVistaInterior } from './vistaInterior.js';
 
@@ -342,7 +342,7 @@ $('btn-rehacer').addEventListener('click', rehacer);
 
 document.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey)) return;
-    if (e.target.matches('input[type="text"]')) return;
+    if (e.target.matches('input[type="text"], textarea')) return;
     const k = e.key.toLowerCase();
     if (k === 'z' && !e.shiftKey) { e.preventDefault(); deshacer(); }
     else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); rehacer(); }
@@ -435,7 +435,7 @@ function empezarDibujo(e) {
     }
     punteroDibujo = e.pointerId;
     const d = direccionDeEvento(e);
-    if (estado.herramienta === 'imagen') {
+    if (estado.herramienta === 'seleccionar') {
         tomarImagen(d);
         return;
     }
@@ -450,7 +450,7 @@ function empezarDibujo(e) {
 function seguirDibujo(e) {
     const d = direccionDeEvento(e);
 
-    if (estado.herramienta === 'imagen') {
+    if (estado.herramienta === 'seleccionar') {
         arrastrarImagen(d);
         return;
     }
@@ -487,7 +487,7 @@ function seguirDibujo(e) {
 }
 
 function terminarDibujo() {
-    if (estado.herramienta === 'imagen') {
+    if (estado.herramienta === 'seleccionar') {
         arrastreImagen = null;
         punteroDibujo = null;
         return;
@@ -507,11 +507,12 @@ function terminarDibujo() {
     punteroDibujo = null;
 }
 
-/* ------------------------------------------------------------ imágenes */
+/* ------------------------------------------------ imágenes y textos */
 
-// La imagen elegida se ajusta con la herramienta "imagen" (botón Ajustar):
-// clic sobre una imagen de la capa activa la elige, arrastrar la mueve
-// sobre la esfera; tamaño, giro y opacidad con los deslizadores.
+// Elementos insertados (imagen o texto). El elegido queda marcado con un
+// contorno y sus ajustes aparecen solos: al insertarlo, o al tocarlo con la
+// herramienta Seleccionar (flecha). Arrastrar lo mueve sobre la esfera.
+// (Los nombres dicen "imagen" por historia; valen para los dos.)
 let imagenSel = null;
 let arrastreImagen = null; // última dirección del puntero mientras se arrastra
 let repintadoImagenPendiente = false;
@@ -558,13 +559,29 @@ function repintarImagen() {
 }
 
 function sincronizarPanelImagen() {
-    $('panel-imagen').classList.toggle('hidden', !imagenSel);
+    $('panel-elemento').classList.toggle('hidden', !imagenSel);
     if (!imagenSel) return;
-    const fijar = (id, valor, texto) => {
-        $(`input-imagen-${id}`).value = valor;
-        $(`valor-imagen-${id}`).textContent = texto;
+    const texto = esTexto(imagenSel);
+    $('campos-texto').classList.toggle('hidden', !texto);
+    // Tamaño: ancho de la imagen, o alto de la letra en el texto.
+    const tam = $('input-elemento-tamano');
+    tam.min = texto ? 1 : 5;
+    tam.max = texto ? 40 : 150;
+    tam.step = texto ? 0.5 : 1;
+    if (texto) {
+        if (document.activeElement !== $('input-texto')) $('input-texto').value = imagenSel.texto;
+        document.querySelectorAll('[data-fuente]').forEach((b) => b.classList.toggle('active-item', b.dataset.fuente === imagenSel.fuente));
+        document.querySelectorAll('[data-peso]').forEach((b) => b.classList.toggle('active-item', Number(b.dataset.peso) === imagenSel.peso));
+        $('btn-cursiva').classList.toggle('active-item', !!imagenSel.cursiva);
+        $('btn-cursiva').setAttribute('aria-pressed', String(!!imagenSel.cursiva));
+        $('input-texto-color').value = imagenSel.color;
+        $('valor-texto-color').textContent = imagenSel.color.toUpperCase();
+    }
+    const fijar = (id, valor, rotulo) => {
+        $(`input-elemento-${id}`).value = valor;
+        $(`valor-elemento-${id}`).textContent = rotulo;
     };
-    fijar('tamano', imagenSel.tamano, `${Math.round(imagenSel.tamano)}°`);
+    fijar('tamano', imagenSel.tamano, `${texto ? imagenSel.tamano.toFixed(1) : Math.round(imagenSel.tamano)}°`);
     fijar('giro', imagenSel.giro, `${Math.round(imagenSel.giro)}°`);
     fijar('opacidad', Math.round(imagenSel.opacidad * 100), `${Math.round(imagenSel.opacidad * 100)}%`);
 }
@@ -583,14 +600,14 @@ function deseleccionarImagen() {
     contornoImagen();
 }
 
-// Elige la imagen de más arriba de la capa activa bajo el puntero.
+// Elige la imagen o el texto de más arriba de la capa activa bajo el puntero.
 function tomarImagen(d) {
     const capa = capaActiva();
-    const item = d && capa ? [...capa.trazos].reverse().find((t) => esImagen(t) && uvEnImagen(baseImagen(t), d)) : null;
+    const item = d && capa ? [...capa.trazos].reverse().find((t) => esElemento(t) && uvEnImagen(baseImagen(t), d)) : null;
     if (!item) {
         deseleccionarImagen();
-        const hay = capa && capa.trazos.some(esImagen);
-        mensaje(hay ? 'Tocá una imagen de la capa activa para ajustarla.' : 'La capa activa no tiene imágenes.');
+        const hay = capa && capa.trazos.some(esElemento);
+        mensaje(hay ? 'Tocá una imagen o un texto de la capa activa para ajustarlo.' : 'La capa activa no tiene imágenes ni textos.');
         return;
     }
     if (item !== imagenSel) seleccionarImagen(item);
@@ -616,6 +633,27 @@ function arrastrarImagen(d) {
     repintarImagen();
 }
 
+// Lo insertado aparece hacia donde se está mirando (en la vista plana,
+// adelante).
+function centroDeInsercion() {
+    let centro = [0, 0, -1];
+    if (estado.vista === 'interior') {
+        const r = superficie.getBoundingClientRect();
+        centro = vistaInterior.direccionDePantalla(r.left + r.width / 2, r.top + r.height / 2) || centro;
+    }
+    return centro.map(r5);
+}
+
+// Antes de insertar: la capa activa tiene que estar visible.
+function capaParaInsertar() {
+    const capa = capaActiva();
+    if (capa && !capa.visible) {
+        mensaje('La capa activa está oculta: mostrala para insertar.');
+        return null;
+    }
+    return capa;
+}
+
 // Achica la imagen si es muy grande (el .egr la guarda adentro) y la deja
 // como dataURL; PNG si puede tener transparencia, JPEG si no.
 async function leerImagenParaInsertar(archivo) {
@@ -635,25 +673,15 @@ $('input-imagen').addEventListener('change', async (e) => {
     const archivo = e.target.files[0];
     e.target.value = '';
     if (!archivo) return;
-    const capa = capaActiva();
+    const capa = capaParaInsertar();
     if (!capa) return;
-    if (!capa.visible) {
-        mensaje('La capa activa está oculta: mostrala para insertar la imagen.');
-        return;
-    }
     try {
         mensaje('Insertando la imagen…', true);
         const { dataURL, w, h } = await leerImagenParaInsertar(archivo);
-        // Aparece hacia donde se está mirando (en la vista plana, adelante).
-        let centro = [0, 0, -1];
-        if (estado.vista === 'interior') {
-            const r = superficie.getBoundingClientRect();
-            centro = vistaInterior.direccionDePantalla(r.left + r.width / 2, r.top + r.height / 2) || centro;
-        }
         const item = {
             tipo: 'imagen',
             dataURL,
-            centro: centro.map(r5),
+            centro: centroDeInsercion(),
             tamano: 60,
             aspecto: Math.round((h / w) * 1e4) / 1e4,
             giro: 0,
@@ -662,7 +690,7 @@ $('input-imagen').addEventListener('change', async (e) => {
         await prepararImagenes([{ trazos: [item] }]);
         registrarTrazo(capa, item);
         dibujarTrazo(capa.canvas.getContext('2d'), item);
-        elegirHerramienta('imagen');
+        elegirHerramienta('seleccionar');
         seleccionarImagen(item);
         mensaje('Imagen insertada: arrastrala para ubicarla.');
     } catch (err) {
@@ -671,8 +699,50 @@ $('input-imagen').addEventListener('change', async (e) => {
     }
 });
 
+$('btn-insertar-texto').addEventListener('click', async () => {
+    const capa = capaParaInsertar();
+    if (!capa) return;
+    const item = {
+        tipo: 'texto',
+        texto: 'Texto',
+        fuente: 'geist',
+        peso: 400,
+        cursiva: false,
+        color: estado.color,
+        centro: centroDeInsercion(),
+        tamano: 6,
+        giro: 0,
+        opacidad: 1
+    };
+    await prepararImagenes([{ trazos: [item] }]);
+    registrarTrazo(capa, item);
+    dibujarTrazo(capa.canvas.getContext('2d'), item);
+    elegirHerramienta('seleccionar');
+    seleccionarImagen(item);
+    // Listo para escribir: el texto de muestra queda seleccionado.
+    $('input-texto').focus();
+    $('input-texto').select();
+    mensaje('Texto insertado: escribilo en el panel y arrastralo para ubicarlo.');
+});
+
+// Cambios del texto: cada uno puede necesitar una tipografía que todavía
+// no se cargó, así que se espera a que esté antes de repintar.
+async function cambiarTexto(cambios) {
+    if (!imagenSel || !esTexto(imagenSel)) return;
+    Object.assign(imagenSel, cambios);
+    sincronizarPanelImagen();
+    await prepararImagenes([{ trazos: [imagenSel] }]);
+    repintarImagen();
+}
+
+$('input-texto').addEventListener('input', (e) => cambiarTexto({ texto: e.target.value }));
+document.querySelectorAll('[data-fuente]').forEach((b) => b.addEventListener('click', () => cambiarTexto({ fuente: b.dataset.fuente })));
+document.querySelectorAll('[data-peso]').forEach((b) => b.addEventListener('click', () => cambiarTexto({ peso: Number(b.dataset.peso) })));
+$('btn-cursiva').addEventListener('click', () => imagenSel && cambiarTexto({ cursiva: !imagenSel.cursiva }));
+$('input-texto-color').addEventListener('input', (e) => cambiarTexto({ color: e.target.value }));
+
 [['tamano', (v) => v], ['giro', (v) => v], ['opacidad', (v) => v / 100]].forEach(([id, conv]) => {
-    $(`input-imagen-${id}`).addEventListener('input', (e) => {
+    $(`input-elemento-${id}`).addEventListener('input', (e) => {
         if (!imagenSel) return;
         imagenSel[id] = conv(Number(e.target.value));
         sincronizarPanelImagen();
@@ -680,7 +750,7 @@ $('input-imagen').addEventListener('change', async (e) => {
     });
 });
 
-$('btn-quitar-imagen').addEventListener('click', () => {
+$('btn-quitar-elemento').addEventListener('click', () => {
     if (!imagenSel) return;
     const item = imagenSel;
     const capa = estado.capas.find((c) => c.trazos.includes(item));
@@ -692,7 +762,7 @@ $('btn-quitar-imagen').addEventListener('click', () => {
     actualizarBotonesHistorial();
     rasterizarCapa(capa);
     refrescar();
-    mensaje('Imagen quitada.');
+    mensaje(esTexto(item) ? 'Texto quitado.' : 'Imagen quitada.');
 });
 
 function datosGesto() {
@@ -838,16 +908,39 @@ document.querySelectorAll('[data-vista]').forEach((b) => b.addEventListener('cli
 
 /* --------------------------------------------------------- herramientas */
 
-// "imagen" es el botón Ajustar de la sección Imágenes: funciona como una
-// herramienta más (excluye a Lápiz, Recta y Goma).
+// Lápiz, Recta, Goma o Seleccionar (flecha: elige imágenes y textos).
 function elegirHerramienta(h) {
     estado.herramienta = h;
     document.querySelectorAll('[data-herramienta]').forEach((x) => x.classList.toggle('active-item', x.dataset.herramienta === h));
-    // La goma borra siempre igual, y ajustar no dibuja: los pinceles no aplican.
-    document.querySelectorAll('[data-pincel]').forEach((x) => { x.disabled = h === 'goma' || h === 'imagen'; });
-    if (h !== 'imagen') deseleccionarImagen();
-    else if (!imagenSel) mensaje('Tocá una imagen de la capa activa para ajustarla.');
+    // La goma borra siempre igual, y seleccionar no dibuja: los pinceles no aplican.
+    document.querySelectorAll('[data-pincel]').forEach((x) => { x.disabled = h === 'goma' || h === 'seleccionar'; });
+    if (h !== 'seleccionar') deseleccionarImagen();
+    else if (!imagenSel) mensaje('Tocá una imagen o un texto de la capa activa para ajustarlo.');
 }
+
+// Cada botón de pincel muestra cómo queda su trazo, en el color del texto
+// del sitio (los botones están sobre el fondo oscuro).
+function dibujarMuestrasPinceles() {
+    document.querySelectorAll('[data-pincel]').forEach((b) => {
+        const lienzo = b.querySelector('canvas');
+        if (!lienzo) return;
+        const r = lienzo.getBoundingClientRect();
+        if (!r.width) return;
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        lienzo.width = Math.round(r.width * dpr);
+        lienzo.height = Math.round(r.height * dpr);
+        const color = getComputedStyle(b).color;
+        dibujarMuestraPincel(lienzo, b.dataset.pincel, aHex(color));
+    });
+}
+// "rgb(r, g, b)" → "#rrggbb" (los sellos de los pinceles se tiñen con hex).
+function aHex(color) {
+    const m = color.match(/\d+(\.\d+)?/g);
+    if (!m || m.length < 3) return '#e8e8e8';
+    return '#' + m.slice(0, 3).map((x) => Math.round(Number(x)).toString(16).padStart(2, '0')).join('');
+}
+document.fonts.ready.then(dibujarMuestrasPinceles);
+new ResizeObserver(dibujarMuestrasPinceles).observe($('sidebar-right'));
 
 document.querySelectorAll('[data-herramienta]').forEach((b) => {
     b.addEventListener('click', () => elegirHerramienta(b.dataset.herramienta));

@@ -593,7 +593,7 @@ $('btn-deshacer').addEventListener('click', deshacer);
 $('btn-rehacer').addEventListener('click', rehacer);
 document.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey)) return;
-    if (e.target.matches('input[type="text"]')) return;
+    if (e.target.matches('input[type="text"], textarea')) return;
     const k = e.key.toLowerCase();
     if (k === 'z' && !e.shiftKey) { e.preventDefault(); deshacer(); }
     else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); rehacer(); }
@@ -915,6 +915,77 @@ document.querySelectorAll('[data-pincel]').forEach((b) => {
         document.querySelectorAll('[data-pincel]').forEach((x) => x.classList.toggle('active-item', x === b));
     });
 });
+
+// Muestras de los tipos de trazo en los botones: la misma onda que en las
+// pestañas planas, dibujada como banda 2D. Tubo: ancho parejo con un brillo
+// central (volumen). Cinta: banda chata que gira (el ancho visible varía).
+// Tinta: se afina en las puntas.
+function dibujarMuestrasTrazos() {
+    document.querySelectorAll('[data-pincel]').forEach((b) => {
+        const lienzo = b.querySelector('canvas');
+        if (!lienzo) return;
+        const r = lienzo.getBoundingClientRect();
+        if (!r.width) return;
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const w = lienzo.width = Math.round(r.width * dpr);
+        const h = lienzo.height = Math.round(r.height * dpr);
+        const ctx = lienzo.getContext('2d');
+        ctx.clearRect(0, 0, w, h);
+        const color = getComputedStyle(b).color;
+        const tipo = b.dataset.pincel;
+        const N = 60, margen = 0.12 * w, amp = 0.22 * h, g = 0.17 * h;
+        const izq = [], der = [];
+        for (let i = 0; i <= N; i++) {
+            const t = i / N;
+            const x = margen + t * (w - 2 * margen);
+            const y = h / 2 + amp * Math.sin(t * Math.PI * 2);
+            const dy = amp * Math.cos(t * Math.PI * 2) * Math.PI * 2 / (w - 2 * margen);
+            const l = Math.hypot(1, dy);
+            const nx = -dy / l, ny = 1 / l;
+            let a = g;
+            if (tipo === 'tinta') a = g * Math.pow(Math.sin(Math.PI * t), 0.8);
+            else if (tipo === 'cinta') a = g * 1.3 * Math.max(0.08, Math.abs(Math.cos(t * Math.PI * 1.5)));
+            izq.push([x + nx * a, y + ny * a]);
+            der.push([x - nx * a, y - ny * a]);
+        }
+        const banda = () => {
+            ctx.beginPath();
+            izq.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+            for (let i = der.length - 1; i >= 0; i--) ctx.lineTo(der[i][0], der[i][1]);
+            ctx.closePath();
+        };
+        ctx.fillStyle = color;
+        ctx.strokeStyle = color;
+        ctx.lineJoin = 'round';
+        if (tipo === 'tubo') {
+            banda();
+            ctx.globalAlpha = 0.45;
+            ctx.fill();
+            ctx.globalAlpha = 1;
+            ctx.lineWidth = g * 0.7;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            for (let i = 0; i <= N; i++) {
+                const x = (izq[i][0] + der[i][0]) / 2, y = (izq[i][1] + der[i][1]) / 2 - g * 0.25;
+                i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+            }
+            ctx.stroke();
+        } else if (tipo === 'cinta') {
+            banda();
+            ctx.globalAlpha = 0.35;
+            ctx.fill();
+            ctx.globalAlpha = 1;
+            ctx.lineWidth = Math.max(1, dpr);
+            ctx.stroke();
+        } else {
+            banda();
+            ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+    });
+}
+document.fonts.ready.then(dibujarMuestrasTrazos);
+new ResizeObserver(dibujarMuestrasTrazos).observe($('sidebar-right'));
 
 $('input-color').addEventListener('input', (e) => {
     estado.color = e.target.value;
