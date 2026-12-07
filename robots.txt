@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://raumlab.org/sitemap.xml
