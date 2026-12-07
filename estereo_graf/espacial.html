@@ -132,7 +132,7 @@
 
             <section class="viewer-group">
                 <h3 class="sidebar-section-title">Exportar</h3>
-                <button type="button" id="btn-exportar" class="viewer-btn" title="Los trazos, imágenes y textos 3D como modelo GLB, en metros y agrupados por capa, para montar en una sala de in_SITE. El piso, la superficie de dibujo y el entorno no se incluyen.">Exportar</button>
+                <button type="button" id="btn-exportar" class="viewer-btn" title="El modelo 3D (GLB, en metros y por capa, para montar en una sala de in_SITE) o la vista actual como imagen PNG o PDF (alzados, plantas, axonometrías).">Exportar</button>
             </section>
 
             <p id="estado-mensaje" class="eg-estado" role="status" aria-live="polite"></p>
@@ -371,12 +371,28 @@
                 <span class="eg-etiqueta">Formato</span>
                 <select id="exportar-tipo">
                     <option value="glb">Modelo 3D (GLB)</option>
+                    <option value="png">Vista actual (PNG)</option>
+                    <option value="pdf">Vista actual (PDF)</option>
                 </select>
             </label>
             <label class="eg-campo">
                 <span class="eg-etiqueta">Nombre</span>
                 <input type="text" id="exportar-nombre" autocomplete="off">
             </label>
+            <label class="eg-campo hidden" id="fila-exportar-calidad">
+                <span class="eg-etiqueta">Tamaño</span>
+                <select id="exportar-calidad"></select>
+            </label>
+            <label class="eg-campo hidden" id="fila-exportar-papel">
+                <span class="eg-etiqueta">Papel</span>
+                <select id="exportar-papel">
+                    <option value="A4">A4 apaisada</option>
+                    <option value="A3">A3 apaisada</option>
+                </select>
+            </label>
+            <div class="eg-casillas hidden" id="fila-exportar-superficie">
+                <label class="eg-casilla" title="La superficie de dibujo (plano, cilindro, esfera o traza) con su cuadrícula, como se ve en pantalla."><input type="checkbox" id="exportar-superficie"><span>Incluir la superficie de dibujo</span></label>
+            </div>
             <div class="eg-modal-acciones">
                 <button type="button" class="viewer-btn" data-cerrar>Cancelar</button>
                 <button type="button" id="exportar-ok" class="viewer-btn active-item">Exportar</button>

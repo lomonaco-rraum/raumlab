@@ -19,6 +19,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { geometriaCinta, geometriaTubo } from './tubo.js';
 import { crearCuboVista, planoDeZona } from './cuboVista.js';
+import { pdfConImagen } from './pdf.js';
 import { crearProyeccionEqui } from './proyecciones.js';
 import { cargarFuente, cargarImagen, crearDibujante, dibujarFondo, esEspacial, factorPresion, fotoDe, prepararImagenes, restaurarFoto, textoComoLienzo, tipoDeFondo } from './trazos2d.js';
 
@@ -2075,15 +2076,106 @@ modalExportar.querySelectorAll('[data-cerrar]').forEach((b) => b.addEventListene
 modalExportar.addEventListener('click', (e) => { if (e.target === modalExportar) cerrarExportar(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarExportar(); });
 
+// Vista actual como imagen: lo que se ve en el visor (misma cámara y
+// proporción), sin la caja de navegación ni las marcas de selección. La
+// superficie de dibujo, opcional. Tamaños por el lado mayor.
+const LADOS_VISTA = [['Normal', 1920], ['Alta', 3840], ['Muy alta', 7680]];
+
+function maximoLado() {
+    const gl = renderer.getContext();
+    const [vw, vh] = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+    return Math.min(vw, vh, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), ES_MOVIL ? 3840 : Infinity);
+}
+
+function medidasVista(lado) {
+    const w = superficie.clientWidth || 1, h = superficie.clientHeight || 1;
+    const k = Math.min(lado, maximoLado()) / Math.max(w, h);
+    return [Math.round(w * k), Math.round(h * k)];
+}
+
+function llenarCalidadesVista() {
+    const sel = $('exportar-calidad');
+    const previo = sel.value;
+    sel.innerHTML = '';
+    const max = maximoLado();
+    LADOS_VISTA.filter(([, lado], i) => i === 0 || lado <= max).forEach(([nombre, lado]) => {
+        const [w, h] = medidasVista(lado);
+        const op = document.createElement('option');
+        op.value = String(lado);
+        op.textContent = `${nombre} (${w} × ${h} px)`;
+        sel.appendChild(op);
+    });
+    sel.value = [...sel.options].some((o) => o.value === previo) ? previo : String(LADOS_VISTA[1][1]);
+    if (!sel.value) sel.selectedIndex = 0;
+}
+
+function renderizarVista(ancho, alto, conSuperficie) {
+    const ocultar = [contorno, halo, ...(conSuperficie ? [] : [guia, guiaCurva])];
+    const antes = ocultar.map((o) => o.visible);
+    ocultar.forEach((o) => { o.visible = false; });
+    const prPrevio = renderer.getPixelRatio();
+    renderer.setPixelRatio(1);
+    renderer.setSize(ancho, alto, false);
+    camPersp.aspect = ancho / alto;
+    camPersp.updateProjectionMatrix();
+    camParalela.left = camParalela.bottom * (ancho / alto);
+    camParalela.right = camParalela.top * (ancho / alto);
+    camParalela.updateProjectionMatrix();
+    esferaEntorno.position.copy(camara.position);
+    renderer.render(escena, camara);
+    // Se copia enseguida, antes de que el navegador limpie el lienzo WebGL.
+    const c = document.createElement('canvas');
+    c.width = ancho;
+    c.height = alto;
+    c.getContext('2d').drawImage(renderer.domElement, 0, 0);
+    renderer.setPixelRatio(prPrevio);
+    ajustarTamano();
+    ocultar.forEach((o, i) => { o.visible = antes[i]; });
+    return c;
+}
+
+function actualizarCamposExportar() {
+    const tipo = $('exportar-tipo').value;
+    $('fila-exportar-calidad').classList.toggle('hidden', tipo !== 'png');
+    $('fila-exportar-papel').classList.toggle('hidden', tipo !== 'pdf');
+    $('fila-exportar-superficie').classList.toggle('hidden', tipo === 'glb');
+}
+$('exportar-tipo').addEventListener('change', actualizarCamposExportar);
+
 $('btn-exportar').addEventListener('click', () => {
     $('exportar-nombre').value = nombreArchivo();
+    llenarCalidadesVista();
+    actualizarCamposExportar();
     modalExportar.classList.remove('hidden');
 });
 
 $('exportar-ok').addEventListener('click', () => {
     const nombre = ($('exportar-nombre').value.trim() || nombreArchivo()).replace(/[\\/:*?"<>|]+/g, '_');
+    const tipo = $('exportar-tipo').value;
     cerrarExportar();
-    exportarGLB(nombre);
+    if (tipo === 'glb') {
+        exportarGLB(nombre);
+        return;
+    }
+    const conSuperficie = $('exportar-superficie').checked;
+    try {
+        if (tipo === 'png') {
+            const [w, h] = medidasVista(Number($('exportar-calidad').value));
+            renderizarVista(w, h, conSuperficie).toBlob((blob) => {
+                descargar(blob, `${nombre}.png`);
+                mensaje(`Vista exportada (${w} × ${h} px).`);
+            }, 'image/png');
+        } else {
+            // PDF: unos 300 ppp en el lado mayor de la hoja.
+            const papel = $('exportar-papel').value;
+            const [w, h] = medidasVista(papel === 'A3' ? 4961 : 3508);
+            descargar(pdfConImagen(renderizarVista(w, h, conSuperficie), papel), `${nombre}.pdf`);
+            mensaje(`Vista exportada en PDF (${papel}).`);
+        }
+    } catch (err) {
+        console.error(err);
+        mensaje('No se pudo exportar la vista.');
+    }
 });
 
 function exportarGLB(nombre) {
