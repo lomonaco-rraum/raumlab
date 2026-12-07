@@ -510,6 +510,47 @@
   });
 
   /* ---------- Columna derecha ---------- */
+  // Desplegable con la lista de panoramas (mismo componente .picker del
+  // resto del módulo). Abrir/cerrar la lista ya lo conecta wirePicker() de
+  // espacio-inm.js al cargar; acá solo se rellenan las opciones, que
+  // cambian con cada panorama agregado o renombrado.
+  // Si la lista no entra debajo del botón (la columna derecha tiene alto
+  // fijo en escritorio), se abre hacia arriba. Corre después del clic de
+  // wirePicker(), que es el que la muestra.
+  ['rec-picker-pano', 'rec-picker-destino'].forEach(id => {
+    const picker = $(id);
+    picker.querySelector('.picker-boton').addEventListener('click', () => {
+      const lista = picker.querySelector('.picker-lista');
+      picker.classList.remove('rec-hacia-arriba');
+      if (lista.hidden) return;
+      const riel = picker.closest('.rail-derecho').getBoundingClientRect();
+      const fondo = Math.min(riel.bottom, window.innerHeight);
+      if (lista.getBoundingClientRect().bottom > fondo) picker.classList.add('rec-hacia-arriba');
+    });
+  });
+
+  function llenarPicker(picker, panoramas, valor, vacio, alElegir) {
+    const elegido = panoramas.find(o => o.id === valor);
+    picker.querySelector('.picker-boton-label').textContent = elegido ? elegido.nombre : vacio;
+    const lista = picker.querySelector('.picker-lista');
+    lista.innerHTML = '';
+    panoramas.forEach(o => {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'picker-opcion' + (o.id === valor ? ' active' : '');
+      b.setAttribute('role', 'option');
+      b.textContent = o.nombre;
+      b.addEventListener('click', () => {
+        lista.hidden = true;
+        picker.querySelector('.picker-boton').setAttribute('aria-expanded', 'false');
+        if (o.id !== valor) alElegir(o.id);
+      });
+      li.appendChild(b);
+      lista.appendChild(li);
+    });
+  }
+
   function pintarDerecha() {
     const p = actual();
     const editar = modo === 'editar';
@@ -525,6 +566,8 @@
       $('rec-actual').textContent = p.nombre;
       return;
     }
+
+    llenarPicker($('rec-picker-pano'), rec.panoramas, p.id, '', irA);
 
     const nombre = $('rec-pano-nombre');
     if (document.activeElement !== nombre) nombre.value = p.nombre;
@@ -553,27 +596,13 @@
     $('rec-mover-punto').textContent = armado === 'mover' ? 'Cancelar' : 'Reubicar punto';
 
     if (pt.tipo === 'ir') {
-      const dest = $('rec-destinos');
-      dest.innerHTML = '';
       const otros = rec.panoramas.filter(o => o.id !== p.id);
-      if (!otros.length) {
-        const s = document.createElement('p');
-        s.className = 'status';
-        s.textContent = 'Agregá otro panorama para poder enlazarlo.';
-        dest.appendChild(s);
-      }
-      otros.forEach(o => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'orient-btn' + (pt.destino === o.id ? ' active' : '');
-        b.textContent = o.nombre;
-        b.title = o.nombre;
-        b.addEventListener('click', () => {
-          pt.destino = o.id;
-          cambio();
-          pintarDerecha();
-        });
-        dest.appendChild(b);
+      $('rec-picker-destino').hidden = !otros.length;
+      $('rec-sin-destinos').hidden = !!otros.length;
+      llenarPicker($('rec-picker-destino'), otros, pt.destino, 'Elegir destino', id => {
+        pt.destino = id;
+        cambio();
+        pintarDerecha();
       });
     } else {
       const t = $('rec-titulo'), x = $('rec-texto');

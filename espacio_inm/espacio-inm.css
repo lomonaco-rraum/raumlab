@@ -903,6 +903,8 @@ html, body.rc-body {
 }
 .rec-acciones .btn-text,
 .rec-plano-acciones .btn-text { padding: 8px 4px; font-size: 0.7rem; }
+.rec-icono { display: flex; align-items: center; justify-content: center; }
+.rec-icono svg { display: block; width: 18px; height: 18px; }
 
 .rec-lista {
   display: flex;
@@ -1061,8 +1063,10 @@ html, body.rc-body {
 #rec-punto { display: flex; flex-direction: column; gap: 14px; margin-top: 6px; }
 #rec-punto[hidden], #rec-punto-ir[hidden], #rec-punto-info[hidden] { display: none; }
 #rec-punto-ir, #rec-punto-info { display: flex; flex-direction: column; gap: 10px; }
-.rec-destinos { display: flex; flex-wrap: wrap; gap: 6px; }
-.rec-destinos .orient-btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Con muchos panoramas la lista del desplegable scrollea sola. */
+.rec-der .picker-lista { max-height: 240px; overflow-y: auto; scrollbar-width: thin; }
+.rec-der .picker.rec-hacia-arriba .picker-lista { top: auto; bottom: calc(100% + 4px); }
+.rec-der .status:empty { display: none; }
 
 .rec-texto {
   font-family: var(--font-geist);

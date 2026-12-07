@@ -469,11 +469,17 @@
           <label for="rec-nombre">Nombre</label>
           <input type="text" id="rec-nombre" placeholder="Recorrido sin título" autocomplete="off">
         </div>
+        <!-- Mismo criterio que estereo_GRAF: Nuevo y Abrir como íconos,
+             Guardar con texto (dice el formato del archivo). -->
         <div class="rec-acciones">
-          <button type="button" class="btn-text" id="rec-nuevo">Nuevo</button>
-          <button type="button" class="btn-text" id="rec-abrir">Abrir</button>
-          <button type="button" class="btn-text" id="rec-guardar" disabled>Guardar</button>
+          <button type="button" class="btn-text rec-icono" id="rec-nuevo" title="Nuevo recorrido" aria-label="Nuevo recorrido">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+          </button>
+          <button type="button" class="btn-text rec-icono" id="rec-abrir" title="Abrir recorrido (.inm)" aria-label="Abrir recorrido">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 14 1.45-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h3.93a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9H18a2 2 0 0 1 2 2v2"/></svg>
+          </button>
         </div>
+        <button type="button" class="btn-text btn-full" id="rec-guardar" disabled>Guardar (.INM)</button>
         <input type="file" id="rec-abrir-input" accept=".inm,application/octet-stream,application/zip" style="display:none;">
         <div class="status" id="status-recorrido"></div>
       </div>
@@ -486,7 +492,7 @@
       </div>
 
       <div class="rec-bloque">
-        <span class="settings-heading">Plano</span>
+        <span class="settings-heading">Plano / esquema</span>
         <div class="rec-plano" id="rec-plano"></div>
         <div class="rec-plano-acciones">
           <button type="button" class="btn-text" id="rec-plano-cargar">Cargar plano</button>
@@ -524,6 +530,13 @@
 
       <div id="rec-panel-pano" hidden>
         <span class="settings-heading">Panorama</span>
+        <div class="picker" id="rec-picker-pano">
+          <button type="button" class="picker-boton" aria-haspopup="listbox" aria-expanded="false">
+            <span class="picker-boton-label"></span>
+            <span class="picker-chevron" aria-hidden="true">▾</span>
+          </button>
+          <ul class="picker-lista" role="listbox" hidden></ul>
+        </div>
         <div class="project-name-row">
           <label for="rec-pano-nombre">Nombre</label>
           <input type="text" id="rec-pano-nombre" autocomplete="off">
@@ -548,7 +561,14 @@
 
           <div id="rec-punto-ir">
             <span class="settings-heading">Destino</span>
-            <div class="rec-destinos" id="rec-destinos"></div>
+            <div class="picker" id="rec-picker-destino">
+              <button type="button" class="picker-boton" aria-haspopup="listbox" aria-expanded="false">
+                <span class="picker-boton-label"></span>
+                <span class="picker-chevron" aria-hidden="true">▾</span>
+              </button>
+              <ul class="picker-lista" role="listbox" hidden></ul>
+            </div>
+            <p class="status" id="rec-sin-destinos" hidden>Agregá otro panorama para poder enlazarlo.</p>
           </div>
 
           <div id="rec-punto-info">
@@ -717,21 +737,21 @@
           <h3>Armar el recorrido, paso a paso</h3>
           <ol>
             <li>Con <strong>+ Agregar panoramas</strong> subí las imágenes equirectangulares (relación 2:1). Se pueden elegir varias a la vez. Cada una aparece en la lista; tocá su nombre para verla.</li>
-            <li>A la derecha, poné un nombre a cada panorama. Girá la vista hasta donde quieras que mire quien llega y apretá <strong>Usar esta vista al entrar</strong>. En el panorama por el que empieza la visita, apretá <strong>Empezar el recorrido acá</strong>.</li>
-            <li>Para agregar un punto, apretá <strong>+ Agregar punto</strong> y después tocá el lugar del panorama donde va. Elegí su tipo: <strong>Ir a</strong> (y el panorama de destino) o <strong>Información</strong> (título, texto e imagen opcional).</li>
+            <li>A la derecha, el desplegable <strong>Panorama</strong> elige cuál editar (también se elige tocándolo en la lista). Poné un nombre a cada panorama. Girá la vista hasta donde quieras que mire quien llega y apretá <strong>Usar esta vista al entrar</strong>. En el panorama por el que empieza la visita, apretá <strong>Empezar el recorrido acá</strong>.</li>
+            <li>Para agregar un punto, apretá <strong>+ Agregar punto</strong> y después tocá el lugar del panorama donde va. Elegí su tipo: <strong>Ir a</strong> (y el panorama de destino, en el desplegable) o <strong>Información</strong> (título, texto e imagen opcional).</li>
             <li>Tocá un punto ya puesto para editarlo, <strong>Reubicar punto</strong> para moverlo o <strong>Quitar punto</strong> para borrarlo.</li>
-            <li>Si tenés un plano, cargalo con <strong>Cargar plano</strong>. Con un panorama elegido, tocá el plano en el lugar donde fue tomado. Repetí con cada panorama.</li>
+            <li>Si tenés un plano o un esquema del lugar, cargalo con <strong>Cargar plano</strong>. Con un panorama elegido, tocá el plano en el lugar donde fue tomado. Repetí con cada panorama.</li>
             <li>Pasá a <strong>Recorrer</strong> (arriba del visor) para probarlo como lo verá otra persona.</li>
           </ol>
 
           <h3>Guardar y compartir</h3>
           <p>
-            <strong>Guardar</strong> descarga un archivo <code>.inm</code> (el formato propio de espacio_INM) con
+            <strong>Guardar (.INM)</strong> descarga un archivo <code>.inm</code> (el formato propio de espacio_INM) con
             todas las imágenes y los datos del recorrido. Nada queda guardado
             en el navegador: si cerrás o recargás la página sin guardar, el
             recorrido se pierde. Para seguir trabajando, o para que otra
             persona lo recorra, se abre ese mismo archivo con
-            <strong>Abrir</strong>.
+            el ícono de <strong>Abrir</strong> (la carpeta). El ícono de la hoja con el «+» empieza un recorrido nuevo desde cero. Al abrir, acordate de pasar a <strong>Editar</strong> si el visor está en <strong>Recorrer</strong>.
           </p>
         </div>
 
