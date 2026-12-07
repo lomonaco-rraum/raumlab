@@ -130,10 +130,13 @@
             </section>
 
             <section class="viewer-group">
+                <h3 class="sidebar-section-title">Dibujo analógico</h3>
+                <button type="button" id="btn-analogico" class="viewer-btn" title="Una plantilla en PDF para imprimir y dibujar a mano: elegís papel, guías y si va en blanco o con lo ya dibujado. Después podés escanear el dibujo y subirlo con Cargar fondo.">Descargar plantilla</button>
+            </section>
+
+            <section class="viewer-group">
                 <h3 class="sidebar-section-title">Exportar</h3>
-                <button type="button" id="btn-exportar-cruz" class="viewer-btn" title="Solo el dibujo (y el fondo), sin guías, como mapa de cubos.">Mapa de cubos (PNG)</button>
-                <button type="button" id="btn-exportar-equi" class="viewer-btn eg-espacio" title="Solo el dibujo (y el fondo), sin guías, como equirrectangular: para visores 360°.">Equirrectangular (PNG)</button>
-                <button type="button" id="btn-exportar-plana" class="viewer-btn eg-espacio" title="La plantilla tal como se ve, con las guías encendidas: para imprimir y dibujar a mano.">Plantilla con guías (PNG)</button>
+                <button type="button" id="btn-exportar" class="viewer-btn" title="El dibujo (y el fondo), sin guías, como imagen PNG: mapa de cubos o equirrectangular, en la calidad que elijas.">Exportar</button>
             </section>
 
             <p id="estado-mensaje" class="eg-estado" role="status" aria-live="polite"></p>
@@ -283,8 +286,66 @@
         <p class="rc-footer-copyright">© 2026 raumlab<br>Rosario, Argentina</p>
     </footer>
 
+    <!-- Ventana: Exportar -->
+    <div id="modal-exportar" class="eg-modal hidden" role="dialog" aria-modal="true" aria-labelledby="titulo-exportar">
+        <div class="eg-modal-caja">
+            <h3 id="titulo-exportar">Exportar</h3>
+            <label class="eg-campo">
+                <span class="eg-etiqueta">Formato</span>
+                <select id="exportar-tipo">
+                    <option value="cubo">Mapa de cubos (PNG)</option>
+                    <option value="equi">Equirrectangular (PNG)</option>
+                </select>
+            </label>
+            <label class="eg-campo">
+                <span class="eg-etiqueta">Nombre</span>
+                <input type="text" id="exportar-nombre" autocomplete="off">
+            </label>
+            <label class="eg-campo">
+                <span class="eg-etiqueta">Tamaño</span>
+                <select id="exportar-calidad"></select>
+            </label>
+            <div class="eg-modal-acciones">
+                <button type="button" class="viewer-btn" data-cerrar>Cancelar</button>
+                <button type="button" id="exportar-ok" class="viewer-btn active-item">Exportar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Ventana: Dibujo analógico (plantilla para imprimir) -->
+    <div id="modal-analogico" class="eg-modal hidden" role="dialog" aria-modal="true" aria-labelledby="titulo-analogico">
+        <div class="eg-modal-caja">
+            <h3 id="titulo-analogico">Plantilla para imprimir</h3>
+            <label class="eg-campo">
+                <span class="eg-etiqueta">Plantilla</span>
+                <select id="analogico-tipo">
+                    <option value="cubo">Mapa de cubos</option>
+                    <option value="equi">Equirrectangular</option>
+                </select>
+            </label>
+            <label class="eg-campo">
+                <span class="eg-etiqueta">Papel</span>
+                <select id="analogico-papel">
+                    <option value="A4">A4 apaisado</option>
+                    <option value="A3">A3 apaisado</option>
+                </select>
+            </label>
+            <div class="eg-casillas">
+                <label class="eg-casilla"><input type="checkbox" id="analogico-grilla" checked><span>Grilla de perspectiva</span></label>
+                <label class="eg-casilla"><input type="checkbox" id="analogico-bordes" checked><span>Límites de caras</span></label>
+                <label class="eg-casilla" id="fila-analogico-meridianos"><input type="checkbox" id="analogico-meridianos"><span>Meridianos y paralelos</span></label>
+                <label class="eg-casilla" title="Si no se marca, la plantilla sale en blanco, solo con las guías."><input type="checkbox" id="analogico-dibujo"><span>Incluir lo dibujado</span></label>
+            </div>
+            <div class="eg-modal-acciones">
+                <button type="button" class="viewer-btn" data-cerrar>Cancelar</button>
+                <button type="button" id="analogico-ok" class="viewer-btn active-item">Descargar PDF</button>
+            </div>
+        </div>
+    </div>
+
     <script src="../raumlab/raumlab-chrome.js"></script>
     <script src="../raumlab/raumlab-search.js"></script>
+    <script type="module" src="js/info.js"></script>
     <script type="module" src="js/estereo-graf.js"></script>
 </body>
 </html>

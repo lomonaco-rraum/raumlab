@@ -1277,9 +1277,27 @@ $('input-abrir').addEventListener('change', async (e) => {
 // Mismo criterio que tus GLB: un nodo por trazo ("trazo_1", ...), agrupado
 // por capa, en metros, material "tinta" mate de dos caras. Piso, plano guía
 // y entorno no se exportan.
-$('btn-exportar-glb').addEventListener('click', () => {
+// Ventana de exportar (mismo patrón que en las pestañas planas).
+const modalExportar = $('modal-exportar');
+const cerrarExportar = () => modalExportar.classList.add('hidden');
+modalExportar.querySelectorAll('[data-cerrar]').forEach((b) => b.addEventListener('click', cerrarExportar));
+modalExportar.addEventListener('click', (e) => { if (e.target === modalExportar) cerrarExportar(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarExportar(); });
+
+$('btn-exportar').addEventListener('click', () => {
+    $('exportar-nombre').value = nombreArchivo();
+    modalExportar.classList.remove('hidden');
+});
+
+$('exportar-ok').addEventListener('click', () => {
+    const nombre = ($('exportar-nombre').value.trim() || nombreArchivo()).replace(/[\\/:*?"<>|]+/g, '_');
+    cerrarExportar();
+    exportarGLB(nombre);
+});
+
+function exportarGLB(nombre) {
     const raiz = new THREE.Group();
-    raiz.name = nombreArchivo();
+    raiz.name = nombre;
     const matsExport = new Map();
     const matExport = (color) => {
         if (!matsExport.has(color)) {
@@ -1311,7 +1329,7 @@ $('btn-exportar-glb').addEventListener('click', () => {
     new GLTFExporter().parse(
         raiz,
         (glb) => {
-            descargar(new Blob([glb], { type: 'model/gltf-binary' }), `${nombreArchivo()}.glb`);
+            descargar(new Blob([glb], { type: 'model/gltf-binary' }), `${nombre}.glb`);
             mensaje(`GLB exportado (${n} trazo${n === 1 ? '' : 's'}).`);
         },
         (err) => {
@@ -1320,7 +1338,7 @@ $('btn-exportar-glb').addEventListener('click', () => {
         },
         { binary: true }
     );
-});
+}
 
 /* ----------------------------------------------------------- render loop */
 

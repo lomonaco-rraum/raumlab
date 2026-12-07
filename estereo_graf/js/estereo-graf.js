@@ -19,12 +19,13 @@
    ========================================================================== */
 
 import { angulo, arcosGrilla } from './cubo.js';
-import { crearProyeccionCubo, crearProyeccionEqui, reproyectar } from './proyecciones.js';
+import { crearProyeccionCubo, crearProyeccionEqui } from './proyecciones.js';
 import {
     baseImagen, cargarImagen, crearDibujante, dibujarFondo, dibujarMuestraPincel, direccionEnImagen,
     esElemento, esTexto, opacidadDe, prepararImagenes, tipoDeFondo, uvEnImagen
 } from './trazos2d.js';
 import { crearVistaInterior } from './vistaInterior.js';
+import { pdfConImagen } from './pdf.js';
 
 const ES_MOVIL = window.matchMedia('(max-width: 768px)').matches
     || /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent);
@@ -100,46 +101,66 @@ function mensaje(texto, persistente = false) {
 
 // Grilla de perspectiva cúbica (6 puntos de fuga), la misma en las dos
 // plantillas: son rectas del espacio que cada proyección dibuja a su manera.
-function construirGrilla() {
-    const ctx = grillaCanvas.getContext('2d');
-    ctx.clearRect(0, 0, W, H);
+// Las guías se pintan con cualquier proyección y escala (Pr, esc): las de
+// pantalla, y las de la plantilla para imprimir a otro tamaño.
+function pintarGrilla(ctx, Pr, esc) {
     const { finas, fuga, horizonte, puntosFuga } = arcosGrilla(8);
-    const lw = Math.max(1, 1.5 * ESCALA);
+    const lw = Math.max(1, 1.5 * esc);
+    ctx.save();
     ctx.lineCap = 'round';
 
     ctx.lineWidth = lw;
     ctx.strokeStyle = 'rgba(20, 20, 20, 0.10)';
-    finas.forEach(([a, b]) => P.dibujarArco(ctx, a, b));
+    finas.forEach(([a, b]) => Pr.dibujarArco(ctx, a, b));
 
     ctx.strokeStyle = 'rgba(20, 20, 20, 0.16)';
-    fuga.forEach(([a, b]) => P.dibujarArco(ctx, a, b));
+    fuga.forEach(([a, b]) => Pr.dibujarArco(ctx, a, b));
 
     // Horizonte (altura de los ojos).
     ctx.strokeStyle = 'rgba(20, 20, 20, 0.38)';
     ctx.lineWidth = lw * 1.6;
-    horizonte.forEach(([a, b]) => P.dibujarArco(ctx, a, b));
+    horizonte.forEach(([a, b]) => Pr.dibujarArco(ctx, a, b));
 
     // Puntos de fuga: un trazo de largo cero con punta redonda = un punto.
     ctx.strokeStyle = 'rgba(20, 20, 20, 0.45)';
-    ctx.lineWidth = 8 * ESCALA + 2;
-    puntosFuga.forEach((d) => P.dibujarArco(ctx, d, d));
+    ctx.lineWidth = 8 * esc + 2;
+    puntosFuga.forEach((d) => Pr.dibujarArco(ctx, d, d));
+    ctx.restore();
+}
+
+function pintarBordes(ctx, Pr, esc) {
+    ctx.save();
+    ctx.strokeStyle = TINTA_PLANTILLA;
+    ctx.fillStyle = TINTA_PLANTILLA;
+    ctx.font = `300 ${Math.round(26 * esc)}px Geist, sans-serif`;
+    Pr.dibujarBordes(ctx, esc);
+    ctx.restore();
+}
+
+function pintarMeridianos(ctx, Pr, esc) {
+    if (!Pr.dibujarMeridianos) return;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(20, 20, 20, 0.14)';
+    Pr.dibujarMeridianos(ctx, esc);
+    ctx.restore();
+}
+
+function construirGrilla() {
+    const ctx = grillaCanvas.getContext('2d');
+    ctx.clearRect(0, 0, W, H);
+    pintarGrilla(ctx, P, ESCALA);
 }
 
 function construirBordes() {
     const ctx = bordesCanvas.getContext('2d');
     ctx.clearRect(0, 0, W, H);
-    ctx.strokeStyle = TINTA_PLANTILLA;
-    ctx.fillStyle = TINTA_PLANTILLA;
-    ctx.font = `300 ${Math.round(26 * ESCALA)}px Geist, sans-serif`;
-    P.dibujarBordes(ctx, ESCALA);
+    pintarBordes(ctx, P, ESCALA);
 }
 
 function construirMeridianos() {
-    if (!P.dibujarMeridianos) return;
     const ctx = meridianosCanvas.getContext('2d');
     ctx.clearRect(0, 0, W, H);
-    ctx.strokeStyle = 'rgba(20, 20, 20, 0.14)';
-    P.dibujarMeridianos(ctx, ESCALA);
+    pintarMeridianos(ctx, P, ESCALA);
 }
 
 /* ------------------------------------------------------------ composición */
@@ -1172,38 +1193,134 @@ $('input-abrir').addEventListener('change', async (e) => {
 
 /* -------------------------------------------------------------- exportar */
 
-function exportarCanvas(canvas, sufijo) {
-    canvas.toBlob((blob) => {
-        if (!blob) { mensaje('No se pudo generar la imagen.'); return; }
-        descargar(blob, `${nombreArchivo()}_${sufijo}.png`);
-        mensaje('Imagen exportada.');
-    }, 'image/png');
-}
-
-// Exporta en la proyección pedida: si es la de esta pestaña sale directo;
-// si no, se reproyecta la composición (papel + fondo + capas visibles).
-function exportarEn(destinoId, sufijo) {
-    const limpio = crearCanvas();
-    const ctx = limpio.getContext('2d');
-    componer(ctx, { plantilla: false, temporal: false });
-    if (destinoId === P.id) {
-        exportarCanvas(limpio, sufijo);
-        return;
+// Arma la imagen en la proyección y el tamaño pedidos, volviendo a trazar
+// todo (los trazos son direcciones: no se estira nada). lado = lado de cara
+// del cubo en píxeles (el equirrectangular mide 4·lado × 2·lado).
+//   dibujo: fondo + capas visibles; guias: { grilla, bordes, meridianos }
+async function renderizar({ proyeccion, lado, dibujo, guias = {} }) {
+    const Pr = proyeccion === 'equi' ? crearProyeccionEqui(lado) : crearProyeccionCubo(lado);
+    const esc = lado / 1024;
+    const c = crearCanvas(Pr.W, Pr.H);
+    const ctx = c.getContext('2d');
+    Pr.rellenarPapel(ctx, PAPEL);
+    if (dibujo && estado.fondo) dibujarFondo(ctx, await cargarImagen(estado.fondo.dataURL), estado.fondo.tipo, Pr);
+    if (guias.meridianos) pintarMeridianos(ctx, Pr, esc);
+    if (guias.grilla) pintarGrilla(ctx, Pr, esc);
+    if (dibujo) {
+        const dib = crearDibujante(Pr, esc);
+        // Cada capa por separado: la goma de una no borra las demás.
+        const capaC = crearCanvas(Pr.W, Pr.H);
+        const cctx = capaC.getContext('2d');
+        estado.capas.forEach((capa) => {
+            if (!capa.visible) return;
+            cctx.clearRect(0, 0, Pr.W, Pr.H);
+            capa.trazos.forEach((t) => dib.dibujarTrazo(cctx, t));
+            ctx.drawImage(capaC, 0, 0);
+        });
     }
-    mensaje(destinoId === 'equi' ? 'Generando el equirrectangular…' : 'Generando el mapa de cubos…', true);
-    setTimeout(() => {
-        const destino = destinoId === 'equi' ? crearProyeccionEqui(S) : crearProyeccionCubo(S);
-        exportarCanvas(reproyectar(ctx.getImageData(0, 0, W, H), P, destino), sufijo);
-    }, 30);
+    if (guias.bordes) pintarBordes(ctx, Pr, esc);
+    return c;
 }
 
-$('btn-exportar-cruz').addEventListener('click', () => exportarEn('cubo', 'mapa_de_cubos'));
-$('btn-exportar-equi').addEventListener('click', () => exportarEn('equi', 'equirrectangular'));
+/* --------------------------------------------- ventanas (exportar, papel) */
 
-$('btn-exportar-plana').addEventListener('click', () => {
-    const c = crearCanvas();
-    componer(c.getContext('2d'), { plantilla: true, temporal: false });
-    exportarCanvas(c, 'plantilla');
+function abrirVentana(id) {
+    $(id).classList.remove('hidden');
+}
+function cerrarVentana(id) {
+    $(id).classList.add('hidden');
+}
+document.querySelectorAll('.eg-modal').forEach((m) => {
+    m.querySelectorAll('[data-cerrar]').forEach((b) => b.addEventListener('click', () => cerrarVentana(m.id)));
+    // Tocar afuera de la caja también cierra.
+    m.addEventListener('click', (e) => { if (e.target === m) cerrarVentana(m.id); });
+});
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') document.querySelectorAll('.eg-modal:not(.hidden)').forEach((m) => cerrarVentana(m.id));
+});
+
+// Calidades: lado de cara en píxeles. En celular no se ofrece la más alta
+// (una imagen de 8192 px no entra en la memoria de muchos teléfonos).
+const CALIDADES = [['Normal', 512], ['Alta', 1024], ['Muy alta', 2048]].filter(([, l]) => !ES_MOVIL || l <= 1024);
+
+function actualizarCalidades() {
+    const equi = $('exportar-tipo').value === 'equi';
+    const sel = $('exportar-calidad');
+    const previa = sel.value || '1024';
+    sel.innerHTML = '';
+    CALIDADES.forEach(([nombre, lado]) => {
+        const o = document.createElement('option');
+        o.value = String(lado);
+        o.textContent = `${nombre} · ${4 * lado} × ${(equi ? 2 : 3) * lado} px`;
+        sel.appendChild(o);
+    });
+    sel.value = CALIDADES.some(([, l]) => String(l) === previa) ? previa : '1024';
+}
+$('exportar-tipo').addEventListener('change', actualizarCalidades);
+
+$('btn-exportar').addEventListener('click', () => {
+    $('exportar-tipo').value = P.id;
+    $('exportar-nombre').value = nombreArchivo();
+    actualizarCalidades();
+    abrirVentana('modal-exportar');
+});
+
+$('exportar-ok').addEventListener('click', async () => {
+    const proyeccion = $('exportar-tipo').value;
+    const lado = Number($('exportar-calidad').value);
+    const nombre = ($('exportar-nombre').value.trim() || nombreArchivo()).replace(/[\\/:*?"<>|]+/g, '_');
+    cerrarVentana('modal-exportar');
+    mensaje('Generando la imagen…', true);
+    await new Promise((r) => setTimeout(r, 30));
+    try {
+        const c = await renderizar({ proyeccion, lado, dibujo: true });
+        c.toBlob((blob) => {
+            if (!blob) { mensaje('No se pudo generar la imagen (¿demasiado grande para este equipo?).'); return; }
+            descargar(blob, `${nombre}_${proyeccion === 'equi' ? 'equirrectangular' : 'mapa_de_cubos'}.png`);
+            mensaje('Imagen exportada.');
+        }, 'image/png');
+    } catch (err) {
+        console.error(err);
+        mensaje('No se pudo generar la imagen.');
+    }
+});
+
+// Dibujo analógico: plantilla en PDF para imprimir a escala.
+function actualizarAnalogico() {
+    // Meridianos: solo existen en el equirrectangular.
+    $('fila-analogico-meridianos').classList.toggle('hidden', $('analogico-tipo').value !== 'equi');
+}
+$('analogico-tipo').addEventListener('change', actualizarAnalogico);
+
+$('btn-analogico').addEventListener('click', () => {
+    $('analogico-tipo').value = P.id;
+    actualizarAnalogico();
+    abrirVentana('modal-analogico');
+});
+
+$('analogico-ok').addEventListener('click', async () => {
+    const proyeccion = $('analogico-tipo').value;
+    const papel = $('analogico-papel').value;
+    const guias = {
+        grilla: $('analogico-grilla').checked,
+        bordes: $('analogico-bordes').checked,
+        meridianos: proyeccion === 'equi' && $('analogico-meridianos').checked
+    };
+    const dibujo = $('analogico-dibujo').checked;
+    cerrarVentana('modal-analogico');
+    mensaje('Generando la plantilla…', true);
+    await new Promise((r) => setTimeout(r, 30));
+    try {
+        // Unos 250–300 dpi en A4 y A3: alcanza para imprimir nítido.
+        const c = await renderizar({ proyeccion, lado: papel === 'A3' ? 1024 : 768, dibujo, guias });
+        const tipo = proyeccion === 'equi' ? 'equirrectangular' : 'mapa_de_cubos';
+        const base = dibujo ? nombreArchivo() : 'plantilla';
+        descargar(pdfConImagen(c, papel), `${base}_${tipo}_${papel}.pdf`);
+        mensaje('Plantilla descargada.');
+    } catch (err) {
+        console.error(err);
+        mensaje('No se pudo generar la plantilla.');
+    }
 });
 
 /* ------------------------------------------------------------------ inicio */
