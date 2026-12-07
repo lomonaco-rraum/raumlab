@@ -22,7 +22,7 @@ import { angulo, arcosGrilla } from './cubo.js';
 import { crearProyeccionCubo, crearProyeccionEqui } from './proyecciones.js';
 import {
     baseImagen, cargarImagen, crearDibujante, dibujarFondo, dibujarMuestraPincel, direccionEnImagen,
-    esElemento, esTexto, opacidadDe, prepararImagenes, tipoDeFondo, uvEnImagen
+    esElemento, esTexto, fotoDe, opacidadDe, prepararImagenes, restaurarFoto, tipoDeFondo, uvEnImagen
 } from './trazos2d.js';
 import { crearVistaInterior } from './vistaInterior.js';
 import { pdfConImagen } from './pdf.js';
@@ -321,40 +321,85 @@ function actualizarBotonesHistorial() {
     $('btn-rehacer').disabled = rehacerPila.length === 0;
 }
 
-function registrarTrazo(capa, trazo) {
-    capa.trazos.push(trazo);
-    historial.push({ capaId: capa.id, trazo });
+// Acciones del historial (las viejas, sin tipo, son "agregar"):
+//   agregar  { capaId, trazo }
+//   borrar   { capaId, trazo, indice }
+//   cambiar  { capaId, trazo, antes, despues }  (fotos: mover, ajustar)
+function registrar(accion) {
+    historial.push(accion);
     if (historial.length > 200) historial.shift();
     rehacerPila = [];
     actualizarBotonesHistorial();
 }
 
-function deshacer() {
+function registrarTrazo(capa, trazo) {
+    capa.trazos.push(trazo);
+    registrar({ tipo: 'agregar', capaId: capa.id, trazo });
+}
+
+// Un cambio en curso (arrastre, deslizador, texto): la foto de antes se
+// toma al empezar y el cambio se registra al terminar, de una sola vez.
+let cambioPendiente = null; // { item, antes }
+
+function empezarCambio(item) {
+    if (!item || (cambioPendiente && cambioPendiente.item === item)) return;
+    cerrarCambio();
+    cambioPendiente = { item, antes: fotoDe(item) };
+}
+
+function cerrarCambio() {
+    const c = cambioPendiente;
+    cambioPendiente = null;
+    if (!c) return;
+    const despues = fotoDe(c.item);
+    if (despues === c.antes) return;
+    const capa = estado.capas.find((k) => k.trazos.includes(c.item));
+    if (capa) registrar({ tipo: 'cambiar', capaId: capa.id, trazo: c.item, antes: c.antes, despues });
+}
+
+// Aplica (o revierte) una acción sobre su capa.
+function aplicarAccion(accion, haciaAtras) {
+    const capa = estado.capas.find((c) => c.id === accion.capaId);
+    if (!capa) return;
+    const tipo = accion.tipo || 'agregar';
+    if (tipo === 'cambiar') {
+        restaurarFoto(accion.trazo, haciaAtras ? accion.antes : accion.despues);
+    } else if ((tipo === 'agregar') === haciaAtras) {
+        const i = capa.trazos.lastIndexOf(accion.trazo);
+        if (i >= 0) capa.trazos.splice(i, 1);
+    } else {
+        const i = tipo === 'borrar' ? Math.min(accion.indice, capa.trazos.length) : capa.trazos.length;
+        capa.trazos.splice(i, 0, accion.trazo);
+        if (i === capa.trazos.length - 1) {
+            // Arriba de todo: alcanza con pintarlo encima.
+            dibujarTrazo(capa.canvas.getContext('2d'), accion.trazo);
+            return;
+        }
+    }
+    rasterizarCapa(capa);
+}
+
+async function deshacer() {
+    cerrarCambio();
     const accion = historial.pop();
     if (!accion) return;
     deseleccionarImagen();
-    const capa = estado.capas.find((c) => c.id === accion.capaId);
-    if (capa) {
-        const i = capa.trazos.lastIndexOf(accion.trazo);
-        if (i >= 0) capa.trazos.splice(i, 1);
-        rasterizarCapa(capa);
-    }
     rehacerPila.push(accion);
     actualizarBotonesHistorial();
+    await prepararImagenes([{ trazos: [accion.trazo] }]);
+    aplicarAccion(accion, true);
     refrescar();
 }
 
-function rehacer() {
+async function rehacer() {
+    cerrarCambio();
     const accion = rehacerPila.pop();
     if (!accion) return;
     deseleccionarImagen();
-    const capa = estado.capas.find((c) => c.id === accion.capaId);
-    if (capa) {
-        capa.trazos.push(accion.trazo);
-        dibujarTrazo(capa.canvas.getContext('2d'), accion.trazo);
-    }
     historial.push(accion);
     actualizarBotonesHistorial();
+    await prepararImagenes([{ trazos: [accion.trazo] }]);
+    aplicarAccion(accion, false);
     refrescar();
 }
 
@@ -514,6 +559,7 @@ function seguirDibujo(e) {
 
 function terminarDibujo() {
     if (estado.herramienta === 'seleccionar' || estado.herramienta === 'imagen' || estado.herramienta === 'texto') {
+        if (arrastreImagen) cerrarCambio();
         arrastreImagen = null;
         punteroDibujo = null;
         return;
@@ -622,6 +668,7 @@ function seleccionarImagen(item) {
 }
 
 function deseleccionarImagen() {
+    cerrarCambio();
     if (!imagenSel) return;
     imagenSel = null;
     arrastreImagen = null;
@@ -640,6 +687,7 @@ function tomarImagen(d) {
         return;
     }
     if (item !== imagenSel) seleccionarImagen(item);
+    empezarCambio(item); // si se arrastra, se puede deshacer
     arrastreImagen = d;
 }
 
@@ -750,27 +798,36 @@ async function ponerElemento(d) {
 
 // Cambios del texto: cada uno puede necesitar una tipografía que todavía
 // no se cargó, así que se espera a que esté antes de repintar.
-async function cambiarTexto(cambios) {
+// `deUnaVez`: botones (un clic = un paso de deshacer). Escribir o elegir
+// color se registra al terminar (evento change).
+async function cambiarTexto(cambios, deUnaVez = false) {
     if (!imagenSel || !esTexto(imagenSel)) return;
+    empezarCambio(imagenSel);
     Object.assign(imagenSel, cambios);
+    if (deUnaVez) cerrarCambio();
     sincronizarPanelImagen();
     await prepararImagenes([{ trazos: [imagenSel] }]);
     repintarImagen();
 }
 
 $('input-texto').addEventListener('input', (e) => cambiarTexto({ texto: e.target.value }));
-document.querySelectorAll('[data-fuente]').forEach((b) => b.addEventListener('click', () => cambiarTexto({ fuente: b.dataset.fuente })));
-document.querySelectorAll('[data-peso]').forEach((b) => b.addEventListener('click', () => cambiarTexto({ peso: Number(b.dataset.peso) })));
-$('btn-cursiva').addEventListener('click', () => imagenSel && cambiarTexto({ cursiva: !imagenSel.cursiva }));
+$('input-texto').addEventListener('change', cerrarCambio);
+document.querySelectorAll('[data-fuente]').forEach((b) => b.addEventListener('click', () => cambiarTexto({ fuente: b.dataset.fuente }, true)));
+document.querySelectorAll('[data-peso]').forEach((b) => b.addEventListener('click', () => cambiarTexto({ peso: Number(b.dataset.peso) }, true)));
+$('btn-cursiva').addEventListener('click', () => imagenSel && cambiarTexto({ cursiva: !imagenSel.cursiva }, true));
 $('input-texto-color').addEventListener('input', (e) => cambiarTexto({ color: e.target.value }));
+$('input-texto-color').addEventListener('change', cerrarCambio);
 
 [['tamano', (v) => v], ['giro', (v) => v], ['opacidad', (v) => v / 100]].forEach(([id, conv]) => {
     $(`input-elemento-${id}`).addEventListener('input', (e) => {
         if (!imagenSel) return;
+        empezarCambio(imagenSel);
         imagenSel[id] = conv(Number(e.target.value));
         sincronizarPanelImagen();
         repintarImagen();
     });
+    // Al soltar el deslizador: un solo paso de deshacer por arrastre.
+    $(`input-elemento-${id}`).addEventListener('change', cerrarCambio);
 });
 
 // Encaja la imagen justa en la cara del cubo más cercana a su centro:
@@ -782,8 +839,10 @@ $('btn-ajustar-cara').addEventListener('click', () => {
     const k = [0, 1, 2].reduce((m, i) => (Math.abs(c[i]) > Math.abs(c[m]) ? i : m), 0);
     const centro = [0, 0, 0];
     centro[k] = c[k] < 0 ? -1 : 1;
+    empezarCambio(imagenSel);
     if (imagenSel.aspectoOriginal === undefined && imagenSel.aspecto !== 1) imagenSel.aspectoOriginal = imagenSel.aspecto;
     Object.assign(imagenSel, { centro, giro: 0, tamano: 90, aspecto: 1 });
+    cerrarCambio();
     sincronizarPanelImagen();
     repintarImagen();
 });
@@ -794,10 +853,9 @@ $('btn-quitar-elemento').addEventListener('click', () => {
     const capa = estado.capas.find((c) => c.trazos.includes(item));
     deseleccionarImagen();
     if (!capa) return;
-    capa.trazos.splice(capa.trazos.indexOf(item), 1);
-    historial = historial.filter((a) => a.trazo !== item);
-    rehacerPila = rehacerPila.filter((a) => a.trazo !== item);
-    actualizarBotonesHistorial();
+    const indice = capa.trazos.indexOf(item);
+    capa.trazos.splice(indice, 1);
+    registrar({ tipo: 'borrar', capaId: capa.id, trazo: item, indice });
     rasterizarCapa(capa);
     refrescar();
     mensaje(esTexto(item) ? 'Texto quitado.' : 'Imagen quitada.');

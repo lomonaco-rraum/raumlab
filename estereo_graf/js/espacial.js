@@ -20,7 +20,7 @@ import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { geometriaCinta, geometriaTubo } from './tubo.js';
 import { crearCuboVista, planoDeZona } from './cuboVista.js';
 import { crearProyeccionEqui } from './proyecciones.js';
-import { cargarFuente, cargarImagen, crearDibujante, dibujarFondo, esEspacial, factorPresion, prepararImagenes, textoComoLienzo, tipoDeFondo } from './trazos2d.js';
+import { cargarFuente, cargarImagen, crearDibujante, dibujarFondo, esEspacial, factorPresion, fotoDe, prepararImagenes, restaurarFoto, textoComoLienzo, tipoDeFondo } from './trazos2d.js';
 
 const $ = (id) => document.getElementById(id);
 const ES_MOVIL = window.matchMedia('(max-width: 768px)').matches
@@ -940,28 +940,70 @@ function sacarTrazo(capa, trazo) {
     return i;
 }
 
+// Un cambio en curso (arrastre, deslizador, texto) sobre un trazo, imagen o
+// texto: la foto de antes se toma al empezar y el cambio se registra al
+// terminar, de una sola vez ({ tipo: 'cambiar', antes, despues }).
+let cambioPendiente = null; // { item, antes }
+
+function empezarCambio(item) {
+    if (!item || (cambioPendiente && cambioPendiente.item === item)) return;
+    cerrarCambio();
+    cambioPendiente = { item, antes: fotoDe(item) };
+}
+
+function cerrarCambio() {
+    const c = cambioPendiente;
+    cambioPendiente = null;
+    if (!c) return;
+    const despues = fotoDe(c.item);
+    if (despues === c.antes) return;
+    const capa = estado.capas.find((k) => k.trazos.includes(c.item));
+    if (capa) registrar({ tipo: 'cambiar', capaId: capa.id, trazo: c.item, antes: c.antes, despues });
+}
+
+// Vuelve a armar la malla de un trazo o elemento que cambió.
+function repintarTrazo(t) {
+    const m = mallas.get(t);
+    if (!m) return;
+    if (t.elemento) {
+        actualizarMallaElemento(m, t);
+    } else {
+        m.geometry.dispose();
+        m.geometry = geometriaDe(t);
+        m.material = material(t.color); // compartidos por color: se cambia, no se tiñe
+    }
+}
+
+async function aplicarAccion(a, haciaAtras) {
+    const capa = capaPorId(a.capaId);
+    if (!capa) return;
+    if (a.tipo === 'cambiar') {
+        restaurarFoto(a.trazo, haciaAtras ? a.antes : a.despues);
+        if (a.trazo.elemento) await prepararElementos([a.trazo]);
+        repintarTrazo(a.trazo);
+    } else if ((a.tipo === 'agregar') === haciaAtras) {
+        sacarTrazo(capa, a.trazo);
+    } else {
+        agregarTrazo(capa, a.trazo, a.tipo === 'borrar' ? Math.min(a.indice, capa.trazos.length) : capa.trazos.length);
+    }
+}
+
 function deshacer() {
+    cerrarCambio();
     const a = historial.pop();
     if (!a) return;
     deseleccionarElemento();
-    const capa = capaPorId(a.capaId);
-    if (capa) {
-        if (a.tipo === 'agregar') sacarTrazo(capa, a.trazo);
-        else agregarTrazo(capa, a.trazo, Math.min(a.indice, capa.trazos.length));
-    }
+    aplicarAccion(a, true);
     rehacerPila.push(a);
     actualizarBotonesHistorial();
 }
 
 function rehacer() {
+    cerrarCambio();
     const a = rehacerPila.pop();
     if (!a) return;
     deseleccionarElemento();
-    const capa = capaPorId(a.capaId);
-    if (capa) {
-        if (a.tipo === 'agregar') agregarTrazo(capa, a.trazo);
-        else sacarTrazo(capa, a.trazo);
-    }
+    aplicarAccion(a, false);
     historial.push(a);
     actualizarBotonesHistorial();
 }
@@ -1253,6 +1295,7 @@ function seleccionarElemento(item) {
 }
 
 function deseleccionarElemento() {
+    cerrarCambio();
     if (!elementoSel) return;
     elementoSel = null;
     arrastrandoElemento = false;
@@ -1278,6 +1321,7 @@ function tomarElemento(e) {
         return;
     }
     if (hit.object.userData.trazo !== elementoSel) seleccionarElemento(hit.object.userData.trazo);
+    empezarCambio(elementoSel); // si se arrastra, se puede deshacer
     arrastrandoElemento = true;
 }
 
@@ -1359,26 +1403,35 @@ $('input-imagen').addEventListener('change', async (e) => {
 });
 
 // Cambios del texto: la tipografía puede no estar cargada todavía.
-async function cambiarTexto(cambios) {
+// `deUnaVez`: botones (un clic = un paso de deshacer). Escribir o elegir
+// color se registra al terminar (evento change).
+async function cambiarTexto(cambios, deUnaVez = false) {
     if (!elementoSel || elementoSel.elemento !== 'texto') return;
+    empezarCambio(elementoSel);
     Object.assign(elementoSel, cambios);
+    if (deUnaVez) cerrarCambio();
     sincronizarPanelElemento();
     await cargarFuente(elementoSel);
     repintarElemento();
 }
 $('input-texto').addEventListener('input', (e) => cambiarTexto({ texto: e.target.value }));
-document.querySelectorAll('[data-fuente]').forEach((b) => b.addEventListener('click', () => cambiarTexto({ fuente: b.dataset.fuente })));
-document.querySelectorAll('[data-peso]').forEach((b) => b.addEventListener('click', () => cambiarTexto({ peso: Number(b.dataset.peso) })));
-$('btn-cursiva').addEventListener('click', () => elementoSel && cambiarTexto({ cursiva: !elementoSel.cursiva }));
+$('input-texto').addEventListener('change', () => cerrarCambio());
+document.querySelectorAll('[data-fuente]').forEach((b) => b.addEventListener('click', () => cambiarTexto({ fuente: b.dataset.fuente }, true)));
+document.querySelectorAll('[data-peso]').forEach((b) => b.addEventListener('click', () => cambiarTexto({ peso: Number(b.dataset.peso) }, true)));
+$('btn-cursiva').addEventListener('click', () => elementoSel && cambiarTexto({ cursiva: !elementoSel.cursiva }, true));
 $('input-texto-color').addEventListener('input', (e) => cambiarTexto({ color: e.target.value }));
+$('input-texto-color').addEventListener('change', () => cerrarCambio());
 
 [['tamano', (v) => v], ['giro', (v) => v], ['opacidad', (v) => v / 100]].forEach(([id, conv]) => {
     $(`input-elemento-${id}`).addEventListener('input', (e) => {
         if (!elementoSel) return;
+        empezarCambio(elementoSel);
         elementoSel[id] = conv(Number(e.target.value));
         sincronizarPanelElemento();
         repintarElemento();
     });
+    // Al soltar el deslizador: un solo paso de deshacer por arrastre.
+    $(`input-elemento-${id}`).addEventListener('change', () => cerrarCambio());
 });
 
 // Quitar: se puede deshacer, como borrar con la goma.
@@ -1487,6 +1540,7 @@ function soltar(e) {
     punteros.delete(e.pointerId);
     if (e.pointerId !== punteroDibujo) return;
     punteroDibujo = null;
+    if (arrastrandoElemento) cerrarCambio();
     arrastrandoElemento = false;
     if (curvaTraza) cerrarCurvaTraza();
     else if (trazoActual) confirmarTrazo();

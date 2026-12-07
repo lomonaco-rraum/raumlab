@@ -341,6 +341,22 @@ function dibujarImagen(P, ctx, item, paso = 1) {
     });
 }
 
+// Deshacer un cambio (mover, ajustar): una "foto" de cómo estaba un trazo,
+// imagen o texto, y volver a ella. La imagen en sí (dataURL) no cambia
+// nunca, así que no entra en la foto.
+export function fotoDe(t) {
+    const { dataURL, ...resto } = t;
+    return JSON.stringify(resto);
+}
+
+export function restaurarFoto(t, foto) {
+    const datos = JSON.parse(foto);
+    Object.keys(t).forEach((k) => {
+        if (k !== 'dataURL' && !(k in datos)) delete t[k];
+    });
+    Object.assign(t, datos);
+}
+
 // Presión real solo con lápiz de tablet; mouse y dedo usan 0.5 (= grosor
 // elegido tal cual).
 export function factorPresion(p) {
