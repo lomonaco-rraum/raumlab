@@ -69,6 +69,57 @@
     gap: 8px;
 }
 
+/* Herramientas: lápiz, recta, goma, seleccionar, imagen y texto en una fila. */
+.eg-herramientas {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 6px;
+}
+.eg-herramientas .viewer-btn.eg-icono {
+    min-width: 0;
+}
+
+/* Botón con su "?" a la derecha; la explicación aparece debajo al tocarlo. */
+.eg-con-ayuda {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.eg-con-ayuda > .viewer-btn,
+.eg-con-ayuda > .viewer-btn-file {
+    flex: 1;
+    min-width: 0;
+    margin-top: 0;
+}
+.eg-espacio.eg-con-ayuda {
+    margin-top: 8px;
+}
+.eg-ayuda-btn {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-color);
+    cursor: pointer;
+    opacity: 1;
+}
+.eg-ayuda-btn svg {
+    width: 17px;
+    height: 17px;
+    stroke-width: 1.4;
+}
+.eg-ayuda-btn.abierta svg {
+    stroke-width: 2.2;
+}
+.eg-ayuda-texto {
+    margin: 6px 0 0;
+}
+
 /* Deshacer / rehacer: arriba de todo en la columna derecha. */
 .eg-historial {
     margin-bottom: 18px;

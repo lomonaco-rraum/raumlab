@@ -96,9 +96,11 @@
                     <input type="text" id="input-nombre" placeholder="sin título" autocomplete="off">
                 </label>
                 <div class="eg-fila">
-                    <button type="button" id="btn-nuevo" class="viewer-btn">Nuevo</button>
-                    <label class="viewer-btn-file">
-                        Abrir
+                    <button type="button" id="btn-nuevo" class="viewer-btn eg-icono" title="Nuevo" aria-label="Nuevo">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+                    </button>
+                    <label class="viewer-btn-file eg-icono" title="Abrir" aria-label="Abrir">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 14 1.45-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h3.93a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9H18a2 2 0 0 1 2 2v2"/></svg>
                         <input type="file" id="input-abrir" accept=".egr,application/json" hidden>
                     </label>
                 </div>
@@ -107,21 +109,49 @@
 
             <section class="viewer-group">
                 <h3 class="sidebar-section-title">Escena</h3>
-                <button type="button" id="btn-piso" class="viewer-btn active-item" aria-pressed="true">Piso con grilla</button>
-                <button type="button" id="btn-figura" class="viewer-btn active-item eg-espacio" aria-pressed="true">Figura humana (1,70 m)</button>
-                <button type="button" id="btn-entorno" class="viewer-btn active-item eg-espacio" aria-pressed="true">Entorno 360°</button>
-                <p class="eg-nota">El entorno es lo dibujado en Mapa de cubos y Equirrectangular, más el fondo.</p>
-                <label class="viewer-btn-file eg-espacio">
-                    Cargar fondo 360°
-                    <input type="file" id="input-fondo" accept="image/*" hidden>
-                </label>
+                <div class="eg-con-ayuda">
+                    <button type="button" id="btn-ojos" class="viewer-btn" aria-pressed="false">Altura de los ojos</button>
+                    <button type="button" class="eg-ayuda-btn" aria-controls="ayuda-ojos" aria-expanded="false" title="¿Qué es?" aria-label="¿Qué es la altura de los ojos?">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+                    </button>
+                </div>
+                <p id="ayuda-ojos" class="eg-nota eg-ayuda-texto hidden">Te pone parada en el centro de la escena, con los ojos a 1,60 m: girando la vista mirás alrededor, como en un interior. Es el mismo punto de vista del Mapa de cubos y el Equirrectangular. Se sigue dibujando igual. Tocalo de nuevo para volver a la vista general.</p>
+                <div class="eg-con-ayuda eg-espacio">
+                    <button type="button" id="btn-piso" class="viewer-btn active-item" aria-pressed="true">Piso con grilla</button>
+                    <button type="button" class="eg-ayuda-btn" aria-controls="ayuda-piso" aria-expanded="false" title="¿Qué es?" aria-label="¿Qué es el piso con grilla?">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+                    </button>
+                </div>
+                <p id="ayuda-piso" class="eg-nota eg-ayuda-texto hidden">Un piso con cuadrícula de 1 m, para tener escala y referencia. Es solo una guía: no se exporta.</p>
+                <div class="eg-con-ayuda eg-espacio">
+                    <button type="button" id="btn-entorno" class="viewer-btn active-item" aria-pressed="true">Entorno 360°</button>
+                    <button type="button" class="eg-ayuda-btn" aria-controls="ayuda-entorno" aria-expanded="false" title="¿Qué es?" aria-label="¿Qué es el entorno 360°?">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+                    </button>
+                </div>
+                <p id="ayuda-entorno" class="eg-nota eg-ayuda-texto hidden">Lo dibujado en Mapa de cubos y Equirrectangular, más el fondo, rodeando la escena como un horizonte lejano. Así los trazos 3D conviven con el dibujo 360°. No se exporta en el modelo 3D.</p>
+                <div class="eg-con-ayuda eg-espacio">
+                    <label class="viewer-btn-file">
+                        Cargar fondo 360°
+                        <input type="file" id="input-fondo" accept="image/*" hidden>
+                    </label>
+                    <button type="button" class="eg-ayuda-btn" aria-controls="ayuda-fondo" aria-expanded="false" title="¿Qué es?" aria-label="¿Qué es Cargar fondo 360°?">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+                    </button>
+                </div>
+                <p id="ayuda-fondo" class="eg-nota eg-ayuda-texto hidden">Una imagen 360° (equirrectangular 2:1 o mapa de cubos 4:3) que rodea la escena como parte del entorno. Es el mismo fondo de las otras pestañas y se guarda en el proyecto.</p>
                 <button type="button" id="btn-quitar-fondo" class="viewer-btn eg-espacio hidden">Quitar fondo</button>
             </section>
 
             <section class="viewer-group">
                 <h3 class="sidebar-section-title">Exportar</h3>
-                <button type="button" id="btn-exportar-glb" class="viewer-btn">Modelo 3D (GLB)</button>
-                <p class="eg-nota">Para montar en una sala de in_SITE.</p>
+                <div class="eg-con-ayuda">
+                    <button type="button" id="btn-exportar-glb" class="viewer-btn">Modelo 3D (GLB)</button>
+                    <button type="button" class="eg-ayuda-btn" aria-controls="ayuda-glb" aria-expanded="false" title="¿Qué es?" aria-label="¿Qué es el modelo 3D?">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+                    </button>
+                </div>
+                <p id="ayuda-glb" class="eg-nota eg-ayuda-texto hidden">Los trazos 3D como modelo GLB, en metros y agrupados por capa, para montar en una sala de in_SITE. El piso, la superficie de dibujo y el entorno no se incluyen.</p>
             </section>
 
             <p id="estado-mensaje" class="eg-estado" role="status" aria-live="polite"></p>
@@ -159,23 +189,27 @@
                     </button>
                 </div>
 
-                <div class="eg-pinceles eg-espacio" role="group" aria-label="Tipo de trazo">
-                    <button type="button" class="viewer-btn eg-pincel active-item" data-pincel="tubo" title="Tubo: redondo y parejo" aria-label="Tubo"><canvas></canvas></button>
-                    <button type="button" class="viewer-btn eg-pincel" data-pincel="cinta" title="Cinta: trazo chato apoyado sobre la superficie de dibujo" aria-label="Cinta"><canvas></canvas></button>
-                    <button type="button" class="viewer-btn eg-pincel" data-pincel="tinta" title="Tinta: tubo que se afina en las puntas" aria-label="Tinta"><canvas></canvas></button>
+                <!-- Ajustes del trazo; la goma borra trazos enteros y no los usa. -->
+                <p id="ayuda-herramienta" class="eg-nota hidden">Tocá un trazo para borrarlo entero.</p>
+                <div id="panel-trazo">
+                    <div class="eg-pinceles eg-espacio" role="group" aria-label="Tipo de trazo">
+                        <button type="button" class="viewer-btn eg-pincel active-item" data-pincel="tubo" title="Tubo: redondo y parejo" aria-label="Tubo"><canvas></canvas></button>
+                        <button type="button" class="viewer-btn eg-pincel" data-pincel="cinta" title="Cinta: trazo chato apoyado sobre la superficie de dibujo" aria-label="Cinta"><canvas></canvas></button>
+                        <button type="button" class="viewer-btn eg-pincel" data-pincel="tinta" title="Tinta: tubo que se afina en las puntas" aria-label="Tinta"><canvas></canvas></button>
+                    </div>
+
+                    <label class="eg-campo eg-campo-color">
+                        <span class="eg-etiqueta">Color</span>
+                        <input type="color" id="input-color" value="#141414">
+                        <span id="valor-color" class="eg-valor">#141414</span>
+                    </label>
+
+                    <label class="eg-campo">
+                        <span class="eg-etiqueta">Grosor</span>
+                        <input type="range" id="input-grosor" min="2" max="60" value="12">
+                        <span id="valor-grosor" class="eg-valor">12 mm</span>
+                    </label>
                 </div>
-
-                <label class="eg-campo eg-campo-color">
-                    <span class="eg-etiqueta">Color</span>
-                    <input type="color" id="input-color" value="#141414">
-                    <span id="valor-color" class="eg-valor">#141414</span>
-                </label>
-
-                <label class="eg-campo">
-                    <span class="eg-etiqueta">Grosor</span>
-                    <input type="range" id="input-grosor" min="2" max="60" value="12">
-                    <span id="valor-grosor" class="eg-valor">12 mm</span>
-                </label>
             </section>
 
             <section class="viewer-group">
@@ -289,6 +323,7 @@
 
     <script src="../raumlab/raumlab-chrome.js"></script>
     <script src="../raumlab/raumlab-search.js"></script>
+    <script type="module" src="js/ayudas.js"></script>
     <script type="module" src="js/espacial.js"></script>
 </body>
 </html>

@@ -55,7 +55,6 @@ const estado = {
     ...superficiesPorDefecto(),
     armandoTraza: false, // true mientras se dibuja la curva de la traza
     piso: true,
-    figura: true,
     entorno: true,
     capas: [],
     capaActivaId: null,
@@ -100,31 +99,36 @@ escena.add(luz);
 const piso = new THREE.GridHelper(20, 20, 0x8c8c8c, 0xcfcfcf);
 escena.add(piso);
 
-// Figura humana de escala (1,70 m), solo de referencia: no se exporta.
-const figura = new THREE.Group();
-{
-    const mat = new THREE.MeshStandardMaterial({ color: 0x8f8f8f, transparent: true, opacity: 0.35, depthWrite: false });
-    const pierna = new THREE.CapsuleGeometry(0.07, 0.72, 4, 10);
-    [-0.1, 0.1].forEach((x) => {
-        const m = new THREE.Mesh(pierna, mat);
-        m.position.set(x, 0.43, 0);
-        figura.add(m);
-    });
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.42, 4, 12), mat);
-    torso.position.y = 1.2;
-    figura.add(torso);
-    const brazo = new THREE.CapsuleGeometry(0.05, 0.58, 4, 8);
-    [-0.25, 0.25].forEach((x) => {
-        const m = new THREE.Mesh(brazo, mat);
-        m.position.set(x, 1.12, 0);
-        figura.add(m);
-    });
-    const cabeza = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), mat);
-    cabeza.position.y = 1.59;
-    figura.add(cabeza);
-    figura.position.set(1.4, 0, 0.6);
+// Vista a la altura de los ojos: parada en el centro de la escena, a 1,60 m.
+// La cámara gira sobre sí misma (el centro de giro queda a 1 cm adelante de
+// los ojos) y no se acerca ni se desplaza. Al salir, vuelve la vista general
+// que había.
+const ALTURA_OJOS = 1.6;
+let vistaGeneral = null;
+
+function alternarOjos() {
+    if (!vistaGeneral) {
+        vistaGeneral = { posicion: camara.position.clone(), objetivo: controles.target.clone() };
+        const frente = new THREE.Vector3().subVectors(controles.target, camara.position).setY(0);
+        if (frente.lengthSq() < 1e-8) frente.set(0, 0, -1);
+        frente.normalize();
+        camara.position.set(0, ALTURA_OJOS, 0);
+        controles.target.copy(camara.position).addScaledVector(frente, 0.01);
+        controles.enableZoom = false;
+        controles.enablePan = false;
+    } else {
+        camara.position.copy(vistaGeneral.posicion);
+        controles.target.copy(vistaGeneral.objetivo);
+        controles.enableZoom = true;
+        controles.enablePan = true;
+        vistaGeneral = null;
+    }
+    controles.update();
+    const activa = !!vistaGeneral;
+    $('btn-ojos').classList.toggle('active-item', activa);
+    $('btn-ojos').setAttribute('aria-pressed', String(activa));
+    actualizarAyudaVista();
 }
-escena.add(figura);
 
 /* ------------------------------------------------------- entorno 360° */
 
@@ -194,7 +198,6 @@ function reconstruirEntorno() {
 
 function aplicarVisibilidadEscena() {
     piso.visible = estado.piso;
-    figura.visible = estado.figura;
     esferaEntorno.visible = estado.entorno;
     escena.background = estado.entorno ? null : FONDO_NEUTRO;
 }
@@ -895,9 +898,12 @@ lienzo.addEventListener('pointercancel', (e) => {
     }
 });
 
-$('ayuda-vista').textContent = TACTIL
-    ? 'Un dedo dibuja · dos dedos giran y acercan'
-    : 'Clic derecho: girar · rueda: acercar · clic de la rueda: desplazar';
+function actualizarAyudaVista() {
+    $('ayuda-vista').textContent = vistaGeneral
+        ? (TACTIL ? 'Un dedo dibuja · dos dedos miran alrededor' : 'Clic derecho y arrastrar: mirar alrededor')
+        : (TACTIL ? 'Un dedo dibuja · dos dedos giran y acercan' : 'Clic derecho: girar · rueda: acercar · clic de la rueda: desplazar');
+}
+actualizarAyudaVista();
 
 /* --------------------------------------------------------- herramientas */
 
@@ -905,7 +911,11 @@ document.querySelectorAll('[data-herramienta]').forEach((b) => {
     b.addEventListener('click', () => {
         estado.herramienta = b.dataset.herramienta;
         document.querySelectorAll('[data-herramienta]').forEach((x) => x.classList.toggle('active-item', x === b));
-        document.querySelectorAll('[data-pincel]').forEach((x) => { x.disabled = estado.herramienta === 'goma'; });
+        // La goma borra trazos enteros: no usa tipo, color ni grosor.
+        const goma = estado.herramienta === 'goma';
+        $('panel-trazo').classList.toggle('hidden', goma);
+        $('ayuda-herramienta').classList.toggle('hidden', !goma);
+        if (!goma) dibujarMuestrasTrazos();
     });
 });
 
@@ -1087,7 +1097,7 @@ function alternar(boton, clave) {
     });
 }
 alternar($('btn-piso'), 'piso');
-alternar($('btn-figura'), 'figura');
+$('btn-ojos').addEventListener('click', alternarOjos);
 alternar($('btn-entorno'), 'entorno');
 
 /* ---------------------------------------------------------------- fondo */
@@ -1266,8 +1276,8 @@ $('input-abrir').addEventListener('change', async (e) => {
 /* ------------------------------------------------------- exportar (GLB) */
 
 // Mismo criterio que tus GLB: un nodo por trazo ("trazo_1", ...), agrupado
-// por capa, en metros, material "tinta" mate de dos caras. Piso, figura,
-// plano guía y entorno no se exportan.
+// por capa, en metros, material "tinta" mate de dos caras. Piso, plano guía
+// y entorno no se exportan.
 $('btn-exportar-glb').addEventListener('click', () => {
     const raiz = new THREE.Group();
     raiz.name = nombreArchivo();
