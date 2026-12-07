@@ -399,6 +399,11 @@ body.rc-body {
     margin-bottom: 0;
 }
 
+/* Estado del módulo junto a su nombre (p. ej. "· en desarrollo"). */
+.rc-breadcrumb-estado {
+    opacity: 0.55;
+}
+
 .rc-module-subheader .rc-subnav {
     grid-column: 2;
     justify-self: center;
