@@ -1001,11 +1001,11 @@ $('input-grosor').addEventListener('input', (e) => {
     $('valor-grosor').textContent = `${e.target.value} px`;
 });
 
-function alternar(boton, clave) {
-    boton.addEventListener('click', () => {
-        estado[clave] = !estado[clave];
-        boton.classList.toggle('active-item', estado[clave]);
-        boton.setAttribute('aria-pressed', String(estado[clave]));
+// Casillas de las guías de la plantilla.
+function alternar(casilla, clave) {
+    casilla.checked = estado[clave];
+    casilla.addEventListener('change', () => {
+        estado[clave] = casilla.checked;
         refrescar();
     });
 }

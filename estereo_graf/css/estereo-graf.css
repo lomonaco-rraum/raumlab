@@ -79,45 +79,59 @@
     min-width: 0;
 }
 
-/* Botón con su "?" a la derecha; la explicación aparece debajo al tocarlo. */
-.eg-con-ayuda {
+/* Casillas (guías de la plantilla, elementos de la escena): un cuadrado
+   fino que se llena al marcarlo; el texto no cambia de peso, así nunca
+   salta de renglón. */
+.eg-casillas {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 14px;
+}
+.eg-casilla {
     display: flex;
     align-items: center;
-    gap: 6px;
-}
-.eg-con-ayuda > .viewer-btn,
-.eg-con-ayuda > .viewer-btn-file {
-    flex: 1;
-    min-width: 0;
-    margin-top: 0;
-}
-.eg-espacio.eg-con-ayuda {
-    margin-top: 8px;
-}
-.eg-ayuda-btn {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 26px;
-    height: 26px;
-    padding: 0;
-    border: 0;
-    background: none;
+    gap: 10px;
+    font-family: var(--font-geist);
+    font-size: 0.85rem;
+    font-weight: 300;
     color: var(--text-color);
     cursor: pointer;
+    user-select: none;
+}
+.eg-casilla input[type="checkbox"] {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: 0 0 auto;
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    border: 1px solid var(--text-color);
+    border-radius: 2px;
+    background: transparent;
+    cursor: pointer;
+    display: grid;
+    place-content: center;
+}
+.eg-casilla input[type="checkbox"]::after {
+    content: '';
+    width: 8px;
+    height: 4px;
+    margin-top: -2px;
+    border-left: 1.5px solid var(--bg-navy, #141414);
+    border-bottom: 1.5px solid var(--bg-navy, #141414);
+    transform: rotate(-45deg);
+    opacity: 0;
+}
+.eg-casilla input[type="checkbox"]:checked {
+    background: var(--text-color);
+}
+.eg-casilla input[type="checkbox"]:checked::after {
     opacity: 1;
 }
-.eg-ayuda-btn svg {
-    width: 17px;
-    height: 17px;
-    stroke-width: 1.4;
-}
-.eg-ayuda-btn.abierta svg {
-    stroke-width: 2.2;
-}
-.eg-ayuda-texto {
-    margin: 6px 0 0;
+.eg-casilla input[type="checkbox"]:focus-visible {
+    outline: 1px solid var(--text-color);
+    outline-offset: 2px;
 }
 
 /* Deshacer / rehacer: arriba de todo en la columna derecha. */

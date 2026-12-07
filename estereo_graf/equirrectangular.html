@@ -108,45 +108,32 @@
 
             <section class="viewer-group">
                 <h3 class="sidebar-section-title">Plantilla</h3>
-                <div class="eg-con-ayuda">
-                    <label class="viewer-btn-file">
-                        Cargar fondo
-                        <input type="file" id="input-fondo" accept="image/*" hidden>
-                    </label>
-                    <button type="button" class="eg-ayuda-btn" aria-controls="ayuda-fondo" aria-expanded="false" title="¿Qué es?" aria-label="¿Qué es Cargar fondo?">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
-                    </button>
-                </div>
-                <p id="ayuda-fondo" class="eg-nota eg-ayuda-texto hidden">Una imagen para dibujar encima: un equirrectangular (proporción 2:1) o un mapa de cubos (4:3). Si viene en la otra proyección, se convierte sola. Se guarda en el proyecto y sale en lo exportado.</p>
+                <label class="viewer-btn-file" title="Una imagen para dibujar encima: equirrectangular (2:1) o mapa de cubos (4:3). Si viene en la otra proyección, se convierte sola. Se guarda en el proyecto y sale en lo exportado.">
+                    Cargar fondo
+                    <input type="file" id="input-fondo" accept="image/*" hidden>
+                </label>
                 <button type="button" id="btn-quitar-fondo" class="viewer-btn eg-espacio hidden">Quitar fondo</button>
-                <div class="eg-con-ayuda eg-espacio">
-                    <button type="button" id="btn-grilla" class="viewer-btn active-item" aria-pressed="true">Grilla de perspectiva</button>
-                    <button type="button" class="eg-ayuda-btn" aria-controls="ayuda-grilla" aria-expanded="false" title="¿Qué es?" aria-label="¿Qué es la grilla de perspectiva?">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
-                    </button>
+                <div class="eg-casillas">
+                    <label class="eg-casilla" title="Perspectiva de seis puntos de fuga: paralelas y rectas que fugan al centro de cada cara del cubo, más el horizonte. Acá se ven curvas, pero desde adentro son rectas. No se exporta.">
+                        <input type="checkbox" id="btn-grilla" checked>
+                        <span>Grilla de perspectiva</span>
+                    </label>
+                    <label class="eg-casilla" title="Dónde caen las seis caras del Mapa de cubos, con sus nombres. Cada cara es lo que ves mirando hacia ese lado: 90° × 90°. No se exporta.">
+                        <input type="checkbox" id="btn-bordes" checked>
+                        <span>Límites de caras</span>
+                    </label>
+                    <label class="eg-casilla" title="Líneas cada 15°, como en un globo terráqueo: los meridianos marcan hacia qué lado mirás girando sobre vos misma; los paralelos, cuánto mirás hacia arriba o abajo. No se exporta.">
+                        <input type="checkbox" id="btn-meridianos">
+                        <span>Meridianos y paralelos</span>
+                    </label>
                 </div>
-                <p id="ayuda-grilla" class="eg-nota eg-ayuda-texto hidden">Perspectiva de seis puntos de fuga: paralelas y rectas que fugan al centro de cada cara del cubo, más la línea del horizonte. Acá se ven curvas, pero desde adentro son rectas: dibujando sobre ellas, lo trazado se ve derecho. Es solo una guía: no se exporta.</p>
-                <div class="eg-con-ayuda eg-espacio">
-                    <button type="button" id="btn-bordes" class="viewer-btn active-item" aria-pressed="true">Límites de caras</button>
-                    <button type="button" class="eg-ayuda-btn" aria-controls="ayuda-bordes" aria-expanded="false" title="¿Qué es?" aria-label="¿Qué son los límites de caras?">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
-                    </button>
-                </div>
-                <p id="ayuda-bordes" class="eg-nota eg-ayuda-texto hidden">Dónde caen las seis caras del Mapa de cubos, con sus nombres. Cada cara es lo que ves mirando hacia ese lado: 90° de ancho y 90° de alto. Es solo una guía: no se exporta.</p>
-                <div class="eg-con-ayuda eg-espacio">
-                    <button type="button" id="btn-meridianos" class="viewer-btn" aria-pressed="false">Meridianos y paralelos</button>
-                    <button type="button" class="eg-ayuda-btn" aria-controls="ayuda-meridianos" aria-expanded="false" title="¿Qué es?" aria-label="¿Qué son los meridianos y paralelos?">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
-                    </button>
-                </div>
-                <p id="ayuda-meridianos" class="eg-nota eg-ayuda-texto hidden">Líneas cada 15°, como en un globo terráqueo. Los meridianos (verticales) marcan hacia qué lado mirás girando sobre vos misma; los paralelos (horizontales), cuánto mirás hacia arriba o hacia abajo. Sirven para ubicar cosas por ángulo. Es solo una guía: no se exporta.</p>
             </section>
 
             <section class="viewer-group">
                 <h3 class="sidebar-section-title">Exportar</h3>
-                <button type="button" id="btn-exportar-cruz" class="viewer-btn">Mapa de cubos (PNG)</button>
-                <button type="button" id="btn-exportar-equi" class="viewer-btn eg-espacio">Equirrectangular (PNG)</button>
-                <button type="button" id="btn-exportar-plana" class="viewer-btn eg-espacio">Plantilla con guías (PNG)</button>
+                <button type="button" id="btn-exportar-cruz" class="viewer-btn" title="Solo el dibujo (y el fondo), sin guías, como mapa de cubos.">Mapa de cubos (PNG)</button>
+                <button type="button" id="btn-exportar-equi" class="viewer-btn eg-espacio" title="Solo el dibujo (y el fondo), sin guías, como equirrectangular: para visores 360°.">Equirrectangular (PNG)</button>
+                <button type="button" id="btn-exportar-plana" class="viewer-btn eg-espacio" title="La plantilla tal como se ve, con las guías encendidas: para imprimir y dibujar a mano.">Plantilla con guías (PNG)</button>
             </section>
 
             <p id="estado-mensaje" class="eg-estado" role="status" aria-live="polite"></p>
@@ -298,7 +285,6 @@
 
     <script src="../raumlab/raumlab-chrome.js"></script>
     <script src="../raumlab/raumlab-search.js"></script>
-    <script type="module" src="js/ayudas.js"></script>
     <script type="module" src="js/estereo-graf.js"></script>
 </body>
 </html>

@@ -124,9 +124,7 @@ function alternarOjos() {
         vistaGeneral = null;
     }
     controles.update();
-    const activa = !!vistaGeneral;
-    $('btn-ojos').classList.toggle('active-item', activa);
-    $('btn-ojos').setAttribute('aria-pressed', String(activa));
+    $('btn-ojos').checked = !!vistaGeneral;
     actualizarAyudaVista();
 }
 
@@ -1088,16 +1086,17 @@ document.querySelectorAll('[data-param]').forEach((input) => {
     });
 });
 
-function alternar(boton, clave) {
-    boton.addEventListener('click', () => {
-        estado[clave] = !estado[clave];
-        boton.classList.toggle('active-item', estado[clave]);
-        boton.setAttribute('aria-pressed', String(estado[clave]));
+// Casillas de la escena.
+function alternar(casilla, clave) {
+    casilla.checked = estado[clave];
+    casilla.addEventListener('change', () => {
+        estado[clave] = casilla.checked;
         aplicarVisibilidadEscena();
     });
 }
 alternar($('btn-piso'), 'piso');
-$('btn-ojos').addEventListener('click', alternarOjos);
+$('btn-ojos').checked = false;
+$('btn-ojos').addEventListener('change', alternarOjos);
 alternar($('btn-entorno'), 'entorno');
 
 /* ---------------------------------------------------------------- fondo */
