@@ -153,30 +153,14 @@ export function direccionEnImagen(base, u, v) {
 // uno por cara que toca; en el equirrectangular, uno que puede pasarse de
 // los bordes y se envuelve).
 function regionesImagen(P, base) {
-    const N = 24;
+    if (P.id === 'cubo') return regionesEnCubo(P, base);
+    // Más muestras sobre el lado largo (textos de una línea son muy finitos).
+    const Nu = Math.min(200, Math.ceil(24 * Math.max(1, base.hw / base.hh)));
+    const Nv = Math.min(200, Math.ceil(24 * Math.max(1, base.hh / base.hw)));
+    const N = Math.max(Nu, Nv);
     const muestras = [];
-    for (let j = 0; j <= N; j++) {
-        for (let i = 0; i <= N; i++) muestras.push(direccionEnImagen(base, -1 + 2 * i / N, -1 + 2 * j / N));
-    }
-    if (P.id === 'cubo') {
-        const porCara = new Map();
-        muestras.forEach((d) => {
-            const [x, y, minX, minY, maxX, maxY] = P.muestra(d);
-            const k = `${minX},${minY}`;
-            const r = porCara.get(k) || { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, minX, minY, maxX, maxY };
-            r.x0 = Math.min(r.x0, x); r.y0 = Math.min(r.y0, y);
-            r.x1 = Math.max(r.x1, x); r.y1 = Math.max(r.y1, y);
-            porCara.set(k, r);
-        });
-        return [...porCara.values()].map((r) => {
-            const m = Math.max(r.x1 - r.x0, r.y1 - r.y0) / N + 2;
-            return {
-                x0: Math.floor(Math.max(r.minX, r.x0 - m)), y0: Math.floor(Math.max(r.minY, r.y0 - m)),
-                x1: Math.ceil(Math.min(r.maxX + 1, r.x1 + m)), y1: Math.ceil(Math.min(r.maxY + 1, r.y1 + m)),
-                envolver: false,
-                cara: IDS_CARAS.find((id) => CARAS[id].col * P.S === r.minX && CARAS[id].fila * P.S === r.minY)
-            };
-        });
+    for (let j = 0; j <= Nv; j++) {
+        for (let i = 0; i <= Nu; i++) muestras.push(direccionEnImagen(base, -1 + 2 * i / Nu, -1 + 2 * j / Nv));
     }
     // Equirrectangular: x desenvuelta alrededor del centro de la imagen.
     const [xc] = P.muestra(base.c);
@@ -195,6 +179,62 @@ function regionesImagen(P, base) {
     x0 = Math.floor(x0 - m); x1 = Math.ceil(x1 + m);
     if (x1 - x0 > P.W) { x0 = 0; x1 = P.W; }
     return [{ x0, y0: Math.floor(Math.max(0, y0 - m)), x1, y1: Math.ceil(Math.min(P.H, y1 + m)), envolver: true }];
+}
+
+// En la cruz, exacto: el rectángulo (plano) se recorta contra la pirámide de
+// cada cara (cinco semiespacios que pasan por el ojo), y lo que queda se
+// proyecta sobre la cara. Como la proyección desde el centro lleva rectas a
+// rectas, la caja de esos vértices es la zona justa a recorrer. (Con
+// muestras sueltas se perdía la franja junto al borde en la cara vecina.)
+function regionesEnCubo(P, base) {
+    const { c, e1, e2, hw, hh } = base;
+    const esquinas = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [
+        c[0] + u * hw * e1[0] + v * hh * e2[0],
+        c[1] + u * hw * e1[1] + v * hh * e2[1],
+        c[2] + u * hw * e1[2] + v * hh * e2[2]
+    ]);
+    const S = P.S;
+    const regiones = [];
+    IDS_CARAS.forEach((id) => {
+        const { N, A, B, col, fila } = CARAS[id];
+        const planos = [
+            N.map((x) => x),
+            N.map((x, k) => x - A[k]), N.map((x, k) => x + A[k]),
+            N.map((x, k) => x - B[k]), N.map((x, k) => x + B[k])
+        ];
+        let poli = esquinas;
+        for (const n of planos) {
+            const sig = [];
+            for (let i = 0; i < poli.length; i++) {
+                const p = poli[i], q = poli[(i + 1) % poli.length];
+                const dp = punto3(p, n), dq = punto3(q, n);
+                if (dp >= 0) sig.push(p);
+                if ((dp >= 0) !== (dq >= 0)) {
+                    const t = dp / (dp - dq);
+                    sig.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1]), p[2] + t * (q[2] - p[2])]);
+                }
+            }
+            poli = sig;
+            if (!poli.length) return;
+        }
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        poli.forEach((p) => {
+            const dn = punto3(p, N);
+            if (dn <= 1e-9) return;
+            const x = col * S + (punto3(p, A) / dn + 1) / 2 * S;
+            const y = fila * S + (punto3(p, B) / dn + 1) / 2 * S;
+            x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+            y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+        });
+        if (x0 > x1) return;
+        regiones.push({
+            x0: Math.floor(Math.max(col * S, x0 - 2)), y0: Math.floor(Math.max(fila * S, y0 - 2)),
+            x1: Math.ceil(Math.min((col + 1) * S, x1 + 2)), y1: Math.ceil(Math.min((fila + 1) * S, y1 + 2)),
+            envolver: false,
+            cara: id
+        });
+    });
+    return regiones;
 }
 
 // paso > 1: borrador (se calcula 1 de cada paso × paso píxeles y se
