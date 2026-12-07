@@ -130,6 +130,12 @@
             </section>
 
             <section class="viewer-group">
+                <h3 class="sidebar-section-title">Espacial</h3>
+                <button type="button" id="btn-punto" class="viewer-btn" title="Desde dónde se ve acá lo dibujado en Espacial: tocás un punto en la planta y quedás parado ahí, con los ojos a 1,60 m. Se guarda en el proyecto y sale en lo exportado.">Punto de vista</button>
+                <p id="nota-punto" class="eg-nota"></p>
+            </section>
+
+            <section class="viewer-group">
                 <h3 class="sidebar-section-title">Dibujo analógico</h3>
                 <button type="button" id="btn-analogico" class="viewer-btn" title="Una plantilla en PDF para imprimir y dibujar a mano: elegís papel, guías y si va en blanco o con lo ya dibujado. Después podés escanear el dibujo y subirlo con Cargar fondo.">Descargar plantilla</button>
             </section>
@@ -313,6 +319,21 @@
             <div class="eg-modal-acciones">
                 <button type="button" class="viewer-btn" data-cerrar>Cancelar</button>
                 <button type="button" id="exportar-ok" class="viewer-btn active-item">Exportar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Ventana: punto de vista (planta de lo dibujado en Espacial) -->
+    <div id="modal-punto" class="eg-modal hidden" role="dialog" aria-modal="true" aria-labelledby="titulo-punto">
+        <div class="eg-modal-caja eg-modal-ancha">
+            <h3 id="titulo-punto">Punto de vista</h3>
+            <p class="eg-nota eg-nota-modal">Planta de lo dibujado en Espacial (grilla de 1 m). Tocá dónde pararte: la flecha marca hacia dónde queda Adelante. Los ojos van a 1,60 m.</p>
+            <canvas id="planta-punto" class="eg-planta-punto" aria-label="Planta: tocá para elegir el punto"></canvas>
+            <p id="valor-punto" class="eg-nota"></p>
+            <div class="eg-modal-acciones">
+                <button type="button" id="punto-centro" class="viewer-btn">Centro</button>
+                <button type="button" class="viewer-btn" data-cerrar>Cancelar</button>
+                <button type="button" id="punto-ok" class="viewer-btn active-item">Aceptar</button>
             </div>
         </div>
     </div>

@@ -657,3 +657,25 @@
         margin-left: 0;
     }
 }
+
+/* Punto de vista: la planta cuadrada, tan grande como entre en la ventana
+   (en escritorio, sin pasarse del alto de la pantalla). */
+.eg-modal-ancha {
+    max-width: min(520px, calc(100vh - 200px));
+}
+.eg-nota-modal {
+    margin: 0 0 14px;
+}
+.eg-planta-punto {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 6px;
+    cursor: crosshair;
+    touch-action: none;
+}
+@media (max-width: 768px) {
+    .eg-modal-ancha {
+        max-width: 380px;
+    }
+}

@@ -14,7 +14,8 @@
 
    Orden de composición en pantalla (de abajo hacia arriba):
      papel blanco · fondo cargado · meridianos · grilla de perspectiva ·
-     capas · vista previa de la recta · límites de caras.
+     capas · lo de Espacial (desde el punto de vista) · vista previa de la
+     recta · límites de caras.
    Al exportar se usa lo mismo sin plantilla (salvo "Imagen plana").
    ========================================================================== */
 
@@ -25,6 +26,7 @@ import {
     esElemento, esEspacial, esTexto, fotoDe, opacidadDe, prepararImagenes, restaurarFoto, tipoDeFondo, uvEnImagen
 } from './trazos2d.js';
 import { crearVistaInterior } from './vistaInterior.js';
+import { ALTURA_OJOS, hayEspacial, planta, prepararProyeccion, proyectar, puntoValido } from './proyeccion3d.js';
 import { pdfConImagen } from './pdf.js';
 
 const ES_MOVIL = window.matchMedia('(max-width: 768px)').matches
@@ -82,6 +84,9 @@ const bordesCanvas = crearCanvas();
 const meridianosCanvas = crearCanvas();
 const temporalCanvas = crearCanvas();
 const ctxTemporal = temporalCanvas.getContext('2d');
+// Lo dibujado en Espacial, visto desde el punto elegido (solo se ve).
+const proyeccionCanvas = crearCanvas();
+let hayProyeccion = false;
 
 const superficie = $('lienzo-superficie');
 const contenedorInterior = $('lienzo-interior');
@@ -172,6 +177,7 @@ function componer(ctx, { plantilla, temporal }) {
     if (plantilla && estado.meridianos && P.dibujarMeridianos) ctx.drawImage(meridianosCanvas, 0, 0);
     if (plantilla && estado.grilla) ctx.drawImage(grillaCanvas, 0, 0);
     estado.capas.forEach((capa) => { if (capa.visible) ctx.drawImage(capa.canvas, 0, 0); });
+    if (hayProyeccion) ctx.drawImage(proyeccionCanvas, 0, 0);
     if (temporal) {
         // Aguada en curso: se sella opaca y acá se le pone la transparencia.
         ctx.globalAlpha = opacidadTemporal;
@@ -284,6 +290,7 @@ function renderListaCapas() {
         ver.addEventListener('click', () => {
             capa.visible = !capa.visible;
             renderListaCapas();
+            if (capa.trazos.some(esEspacial)) actualizarProyeccion();
             refrescar();
         });
 
@@ -312,6 +319,7 @@ $('btn-borrar-capa').addEventListener('click', () => {
     estado.capaActivaId = estado.capas[estado.capas.length - 1].id;
     renderListaCapas();
     actualizarBotonesHistorial();
+    if (capa.trazos.some(esEspacial)) actualizarProyeccion();
     refrescar();
 });
 
@@ -1350,6 +1358,7 @@ function documentoVacio() {
     estado.capas.push(capa);
     estado.capaActivaId = capa.id;
     $('input-nombre').value = '';
+    actualizarProyeccion();
     renderListaCapas();
     actualizarBotonesHistorial();
     refrescar();
@@ -1406,12 +1415,96 @@ $('input-abrir').addEventListener('change', async (e) => {
         if (datos.fondo && datos.fondo.dataURL) await aplicarFondo(datos.fondo);
         renderListaCapas();
         actualizarBotonesHistorial();
-        refrescar();
+        await prepararProyeccion(estado.capas);
+        actualizarProyeccion();
         mensaje('Proyecto abierto.');
     } catch (err) {
         console.error(err);
         mensaje('No se pudo abrir el archivo.');
     }
+});
+
+/* ------------------------------------- lo de Espacial: punto de vista */
+
+// Se vuelve a proyectar al abrir, al mover el punto y al mostrar u ocultar
+// (o borrar) una capa que tenga algo de Espacial.
+function actualizarProyeccion() {
+    const ctx = proyeccionCanvas.getContext('2d');
+    ctx.clearRect(0, 0, W, H);
+    const c = proyectar(estado.capas, espacialGuardado?.punto, P);
+    if (c) ctx.drawImage(c, 0, 0);
+    hayProyeccion = !!c;
+    actualizarNotaPunto();
+    refrescar();
+}
+
+const fmtM = (v) => `${v.toFixed(2).replace('.', ',')} m`;
+
+function actualizarNotaPunto() {
+    const p = puntoValido(espacialGuardado?.punto);
+    $('nota-punto').textContent = hayEspacial(estado.capas)
+        ? `Lo dibujado en Espacial se ve desde x ${fmtM(p.x)} · z ${fmtM(p.z)}, con los ojos a ${fmtM(ALTURA_OJOS)}. Se edita en Espacial.`
+        : 'Cuando el proyecto tenga algo dibujado en Espacial, se va a ver acá desde este punto.';
+}
+
+// Ventana con la planta: tocar dónde pararse.
+let puntoPendiente = null;
+let vistaPlanta = null;
+
+function dibujarPlanta() {
+    const lienzoP = $('planta-punto');
+    const ctx = lienzoP.getContext('2d');
+    ctx.drawImage(vistaPlanta.canvas, 0, 0);
+    const [x, y] = vistaPlanta.aPixel(puntoPendiente);
+    const r = lienzoP.width / 60;
+    ctx.save();
+    ctx.fillStyle = '#141414';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = r / 3;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.stroke();
+    // Hacia dónde queda la cara "Adelante".
+    ctx.beginPath();
+    ctx.moveTo(x - r * 0.8, y - r * 1.6);
+    ctx.lineTo(x, y - r * 2.8);
+    ctx.lineTo(x + r * 0.8, y - r * 1.6);
+    ctx.fill();
+    ctx.restore();
+    $('valor-punto').textContent = `x ${fmtM(puntoPendiente.x)} · z ${fmtM(puntoPendiente.z)}`;
+}
+
+$('btn-punto').addEventListener('click', () => {
+    puntoPendiente = puntoValido(espacialGuardado?.punto);
+    const lienzoP = $('planta-punto');
+    const lado = ES_MOVIL ? 640 : 800;
+    lienzoP.width = lado;
+    lienzoP.height = lado;
+    vistaPlanta = planta(estado.capas, puntoPendiente, lado);
+    dibujarPlanta();
+    abrirVentana('modal-punto');
+});
+
+$('planta-punto').addEventListener('pointerdown', (e) => {
+    const lienzoP = e.currentTarget;
+    const r = lienzoP.getBoundingClientRect();
+    const q = vistaPlanta.aMetros((e.clientX - r.left) * (lienzoP.width / r.width), (e.clientY - r.top) * (lienzoP.height / r.height));
+    // Al centímetro.
+    puntoPendiente = { x: Math.round(q.x * 100) / 100, z: Math.round(q.z * 100) / 100 };
+    dibujarPlanta();
+});
+
+$('punto-centro').addEventListener('click', () => {
+    puntoPendiente = { x: 0, z: 0 };
+    dibujarPlanta();
+});
+
+$('punto-ok').addEventListener('click', () => {
+    espacialGuardado = { ...(espacialGuardado || {}), punto: puntoPendiente };
+    cerrarVentana('modal-punto');
+    actualizarProyeccion();
+    mensaje('Punto de vista cambiado.');
 });
 
 /* -------------------------------------------------------------- exportar */
@@ -1440,6 +1533,8 @@ async function renderizar({ proyeccion, lado, dibujo, guias = {} }) {
             capa.trazos.forEach((t) => dib.dibujarTrazo(cctx, t));
             ctx.drawImage(capaC, 0, 0);
         });
+        const espacial = proyectar(estado.capas, espacialGuardado?.punto, Pr);
+        if (espacial) ctx.drawImage(espacial, 0, 0);
     }
     if (guias.bordes) pintarBordes(ctx, Pr, esc);
     return c;
