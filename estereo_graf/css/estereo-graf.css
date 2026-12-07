@@ -79,6 +79,22 @@
     min-width: 0;
 }
 
+/* Superficies de dibujo (Espacial): cuatro íconos con sus isolíneas; un
+   poco más grandes que los de herramientas, para que se lean las líneas. */
+.eg-superficies {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+}
+.eg-superficies .viewer-btn.eg-icono {
+    min-width: 0;
+    padding: 8px 0;
+}
+.eg-superficies .eg-icono svg {
+    width: 24px;
+    height: 24px;
+}
+
 /* Casillas (guías de la plantilla, elementos de la escena): un cuadrado
    fino que se llena al marcarlo; el texto no cambia de peso, así nunca
    salta de renglón. */
@@ -460,6 +476,22 @@
     font-weight: 500;
 }
 
+/* Caja de navegación (Espacial): arriba a la derecha del visor, sin fondo. */
+.eg-cubo-vista {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 104px;
+    height: 104px;
+    z-index: 20;
+    cursor: pointer;
+}
+.eg-cubo-vista canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
 .eg-ayuda {
     position: absolute;
     right: 20px;
@@ -501,6 +533,14 @@
         bottom: auto;
         max-width: none;
         text-align: center;
+    }
+    /* En el teléfono la ayuda va arriba: la caja, abajo a la derecha. */
+    .eg-cubo-vista {
+        top: auto;
+        bottom: 10px;
+        right: 10px;
+        width: 84px;
+        height: 84px;
     }
     .eg-capas {
         max-height: none;

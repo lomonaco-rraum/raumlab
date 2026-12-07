@@ -247,21 +247,25 @@
 
             <section class="viewer-group">
                 <h3 class="sidebar-section-title">Superficie de dibujo</h3>
-                <div class="eg-grilla-2">
-                    <button type="button" class="viewer-btn active-item" data-superficie="plano">Plano</button>
-                    <button type="button" class="viewer-btn" data-superficie="cilindro">Cilindro</button>
-                    <button type="button" class="viewer-btn" data-superficie="esfera">Esfera</button>
-                    <button type="button" class="viewer-btn" data-superficie="traza" title="Una curva a mano alzada que se levanta como superficie">Traza</button>
+                <div class="eg-superficies" role="group" aria-label="Superficie de dibujo">
+                    <button type="button" class="viewer-btn eg-icono active-item" data-superficie="plano" title="Plano: frente, lateral o planta, según la cara elegida en la caja del visor" aria-label="Plano">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 18 8.5 6h13l-6 12Z"/><g stroke-width="0.9"><path d="M5.5 12h13"/><path d="M6.8 18l6-12"/><path d="M11.2 18l6-12"/></g></svg>
+                    </button>
+                    <button type="button" class="viewer-btn eg-icono" data-superficie="cilindro" title="Cilindro: de eje vertical, apoyado en el piso" aria-label="Cilindro">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="7" ry="2.5"/><path d="M5 5v14a7 2.5 0 0 0 14 0V5"/><g stroke-width="0.9"><path d="M5 12a7 2.5 0 0 0 14 0"/><path d="M12 7.5v14"/><path d="M8.2 7.1v14"/><path d="M15.8 7.1v14"/></g></svg>
+                    </button>
+                    <button type="button" class="viewer-btn eg-icono" data-superficie="esfera" title="Esfera" aria-label="Esfera">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><g stroke-width="0.9"><ellipse cx="12" cy="12" rx="9" ry="3"/><ellipse cx="12" cy="12" rx="3.5" ry="9"/><path d="M4.6 7h14.8"/><path d="M4.6 17h14.8"/></g></svg>
+                    </button>
+                    <button type="button" class="viewer-btn eg-icono" data-superficie="traza" title="Traza: una curva a mano alzada que se levanta como superficie" aria-label="Traza">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6c4-4 7-4 9-1s5 5 9 1"/><path d="M3 18c4-4 7-4 9-1s5 5 9 1"/><path d="M3 6v12"/><path d="M21 6v12"/><g stroke-width="0.9"><path d="M3 12c4-4 7-4 9-1s5 5 9 1"/><path d="M8.3 3.1v12"/><path d="M15.8 8.4v12"/></g></svg>
+                    </button>
                 </div>
 
                 <!-- Plano (y plano base de la traza mientras se dibuja la curva) -->
                 <div id="panel-plano" class="eg-panel">
                     <p id="nota-plano-base" class="eg-nota hidden">Dibujá la curva a mano alzada sobre este plano; la superficie se levanta perpendicular a él.</p>
-                    <div class="eg-fila eg-fila-3 eg-espacio">
-                        <button type="button" class="viewer-btn active-item" data-plano="frente">Frente</button>
-                        <button type="button" class="viewer-btn" data-plano="lateral">Lateral</button>
-                        <button type="button" class="viewer-btn" data-plano="planta">Planta</button>
-                    </div>
+                    <p class="eg-nota eg-espacio">Plano <strong id="nombre-plano">Frente</strong>: se cambia tocando una cara de la caja del visor.</p>
                     <label class="eg-campo">
                         <span class="eg-etiqueta" id="etiqueta-desplazamiento">Posición</span>
                         <input type="range" id="input-desplazamiento" min="-5" max="5" step="0.05" value="0">

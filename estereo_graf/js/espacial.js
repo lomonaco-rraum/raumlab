@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { geometriaCinta, geometriaTubo } from './tubo.js';
+import { crearCuboVista, planoDeZona } from './cuboVista.js';
 import { crearProyeccionEqui } from './proyecciones.js';
 import { cargarFuente, cargarImagen, crearDibujante, dibujarFondo, esEspacial, factorPresion, prepararImagenes, textoComoLienzo, tipoDeFondo } from './trazos2d.js';
 
@@ -77,8 +78,12 @@ const escena = new THREE.Scene();
 const FONDO_NEUTRO = new THREE.Color(0xFAFAFA);
 escena.background = FONDO_NEUTRO;
 
-const camara = new THREE.PerspectiveCamera(50, 1, 0.01, 2000);
-camara.position.set(0, 1.6, 4.5);
+// Dos cámaras: en perspectiva (la de siempre) y paralela (vistas planas y
+// axonometrías, desde la caja de navegación). `camara` es la que se usa.
+const camPersp = new THREE.PerspectiveCamera(50, 1, 0.01, 2000);
+camPersp.position.set(0, 1.6, 4.5);
+const camParalela = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 4000);
+let camara = camPersp;
 
 const controles = new OrbitControls(camara, renderer.domElement);
 controles.target.set(0, 1.2, 0);
@@ -89,6 +94,139 @@ controles.dampingFactor = 0.08;
 controles.mouseButtons = { LEFT: -1, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
 controles.touches = { ONE: -1, TWO: THREE.TOUCH.DOLLY_ROTATE };
 controles.update();
+
+/* ------------------------------------------------ caja de navegación */
+
+// Tocar la caja pone la vista en paralela: una cara da la vista plana de
+// frente a esa cara (y pone el plano de dibujo en esa orientación), una
+// arista o un vértice, una axonometría. Al girar a mano, la vista vuelve
+// sola a perspectiva.
+const DISTANCIA_PARALELA = 200; // lejos: nada de la escena queda detrás
+const DURACION_TRANSICION = 350; // ms
+let transicion = null;       // giro animado hacia la vista elegida
+let dirParalela = null;      // dirección (centro → cámara) de la vista paralela
+
+const cuboVista = crearCuboVista($('lienzo-superficie'), {
+    titulo: 'Caja de navegación. Una cara: vista plana de frente y plano de dibujo en esa orientación. Una arista o un vértice: axonometría. Al girar la vista, vuelve a perspectiva.',
+    alElegir: elegirVistaDeCaja
+});
+
+function elegirVistaDeCaja(zona) {
+    const plano = planoDeZona(zona);
+    const dir = zona.clone();
+    if (plano) {
+        // Vistas planas: de frente al plano de dibujo, con su giro. La de
+        // planta (o desde abajo) apenas inclinada: así "arriba" en pantalla
+        // queda hacia el fondo.
+        if (plano === 'planta') dir.z = 1e-4;
+        dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), estado.giro * GRADO);
+        if (estado.plano !== plano) {
+            estado.plano = plano;
+            sincronizarSuperficie();
+        }
+    }
+    irAVista(dir.normalize());
+}
+
+// Alto (m) que se ve a la distancia del centro de giro, con la cámara actual.
+function altoVisible() {
+    if (camara === camParalela) return (camParalela.top - camParalela.bottom) / camParalela.zoom;
+    return 2 * camPersp.position.distanceTo(controles.target) * Math.tan((camPersp.fov * GRADO) / 2);
+}
+
+function encuadrarParalela(alto) {
+    const w = superficie.clientWidth || 1, h = superficie.clientHeight || 1;
+    camParalela.top = alto / 2;
+    camParalela.bottom = -alto / 2;
+    camParalela.left = (-alto / 2) * (w / h);
+    camParalela.right = (alto / 2) * (w / h);
+    camParalela.zoom = 1;
+    camParalela.updateProjectionMatrix();
+}
+
+function usarCamara(c) {
+    camara = c;
+    controles.object = c;
+    aplicarVisibilidadEscena();
+    actualizarAyudaVista();
+}
+
+function aParalela(dir) {
+    const alto = altoVisible();
+    camParalela.position.copy(controles.target).addScaledVector(dir, DISTANCIA_PARALELA);
+    camParalela.quaternion.copy(camara.quaternion);
+    encuadrarParalela(alto);
+    usarCamara(camParalela);
+    // Sin inercia pendiente de un giro anterior: sin amortiguación, update()
+    // la consume de una vez; después se vuelve a poner la dirección exacta.
+    controles.enableDamping = false;
+    controles.update();
+    camParalela.position.copy(controles.target).addScaledVector(dir, DISTANCIA_PARALELA);
+    controles.update();
+    controles.enableDamping = true;
+    dirParalela = camara.position.clone().sub(controles.target).normalize();
+    giroAcumulado = 0;
+}
+
+// Mismo encuadre, ahora en perspectiva.
+function aPerspectiva() {
+    const alto = altoVisible();
+    const dir = camara.position.clone().sub(controles.target).normalize();
+    camPersp.position.copy(controles.target).addScaledVector(dir, alto / 2 / Math.tan((camPersp.fov * GRADO) / 2));
+    camPersp.quaternion.copy(camara.quaternion);
+    dirParalela = null;
+    usarCamara(camPersp);
+    controles.update();
+}
+
+function irAVista(dirFinal) {
+    if (vistaGeneral) alternarOjos();
+    dirParalela = null;
+    const desde = camara.position.clone().sub(controles.target);
+    const distancia = desde.length();
+    desde.normalize();
+    transicion = {
+        t0: performance.now(),
+        desde,
+        giro: new THREE.Quaternion().setFromUnitVectors(desde, dirFinal),
+        distancia,
+        dirFinal
+    };
+}
+
+// Un paso del giro animado (en animar). Al terminar, queda en paralela.
+function avanzarTransicion() {
+    const k = Math.min(1, Math.max(0, (performance.now() - transicion.t0) / DURACION_TRANSICION));
+    const e = k * k * (3 - 2 * k);
+    const q = new THREE.Quaternion().slerp(transicion.giro, e);
+    const dir = k < 1 ? transicion.desde.clone().applyQuaternion(q) : transicion.dirFinal;
+    camara.position.copy(controles.target).addScaledVector(dir, transicion.distancia);
+    camara.lookAt(controles.target);
+    if (k < 1) return;
+    const { dirFinal } = transicion;
+    transicion = null;
+    aParalela(dirFinal);
+}
+
+// En paralela, girar a mano vuelve a perspectiva (acercar y desplazar, no).
+// Un giro chico (los dedos que se corren al pellizcar) no cuenta: se
+// deshace, así la vista plana sigue exacta; recién un giro deliberado
+// (sumado a lo largo del gesto) pasa a perspectiva.
+let giroAcumulado = 0;
+controles.addEventListener('end', () => { giroAcumulado = 0; });
+controles.addEventListener('change', () => {
+    if (!dirParalela || transicion) return;
+    const actual = camara.position.clone().sub(controles.target).normalize();
+    const angulo = actual.angleTo(dirParalela);
+    if (angulo < 1e-6) return;
+    giroAcumulado += angulo;
+    if (giroAcumulado > (TACTIL ? 0.08 : 0.02)) {
+        aPerspectiva();
+        return;
+    }
+    camara.position.copy(controles.target).addScaledVector(dirParalela, DISTANCIA_PARALELA);
+    camara.lookAt(controles.target);
+});
 
 escena.add(new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 1.1));
 const luz = new THREE.DirectionalLight(0xffffff, 1.4);
@@ -107,6 +245,8 @@ const ALTURA_OJOS = 1.6;
 let vistaGeneral = null;
 
 function alternarOjos() {
+    transicion = null;
+    if (camara !== camPersp) aPerspectiva();
     if (!vistaGeneral) {
         vistaGeneral = { posicion: camara.position.clone(), objetivo: controles.target.clone() };
         const frente = new THREE.Vector3().subVectors(controles.target, camara.position).setY(0);
@@ -196,8 +336,10 @@ function reconstruirEntorno() {
 
 function aplicarVisibilidadEscena() {
     piso.visible = estado.piso;
-    esferaEntorno.visible = estado.entorno;
-    escena.background = estado.entorno ? null : FONDO_NEUTRO;
+    // En vista paralela no hay horizonte en el infinito: sin entorno 360°.
+    const conEntorno = estado.entorno && camara === camPersp;
+    esferaEntorno.visible = conEntorno;
+    escena.background = conEntorno ? null : FONDO_NEUTRO;
 }
 
 /* ------------------------------------------------------------ plano guía */
@@ -1360,9 +1502,11 @@ lienzo.addEventListener('pointercancel', (e) => {
 });
 
 function actualizarAyudaVista() {
-    $('ayuda-vista').textContent = vistaGeneral
-        ? (TACTIL ? 'Un dedo dibuja · dos dedos miran alrededor' : 'Clic derecho y arrastrar: mirar alrededor')
-        : (TACTIL ? 'Un dedo dibuja · dos dedos giran y acercan' : 'Clic derecho: girar · rueda: acercar · clic de la rueda: desplazar');
+    let t;
+    if (vistaGeneral) t = TACTIL ? 'Un dedo dibuja · dos dedos miran alrededor' : 'Clic derecho y arrastrar: mirar alrededor';
+    else if (camara === camParalela) t = TACTIL ? 'Vista paralela · dos dedos acercan; girando vuelve a perspectiva' : 'Vista paralela · rueda: acercar · clic derecho: girar (vuelve a perspectiva)';
+    else t = TACTIL ? 'Un dedo dibuja · dos dedos giran y acercan' : 'Clic derecho: girar · rueda: acercar · clic de la rueda: desplazar';
+    $('ayuda-vista').textContent = t;
 }
 actualizarAyudaVista();
 
@@ -1502,11 +1646,13 @@ function sincronizarSuperficie() {
 
     document.querySelectorAll('[data-superficie]').forEach((x) =>
         x.classList.toggle('active-item', x.dataset.superficie === estado.superficie));
-    document.querySelectorAll('[data-plano]').forEach((x) =>
-        x.classList.toggle('active-item', x.dataset.plano === estado.plano));
 
     const armando = estado.superficie === 'traza' && estado.armandoTraza;
-    $('panel-plano').classList.toggle('hidden', !(estado.superficie === 'plano' || armando));
+    const conPlano = estado.superficie === 'plano' || armando;
+    $('panel-plano').classList.toggle('hidden', !conPlano);
+    // El plano se elige en la caja de navegación: ahí se marcan sus caras.
+    cuboVista.marcarPlano(conPlano ? estado.plano : null);
+    $('nombre-plano').textContent = { frente: 'Frente', lateral: 'Lateral', planta: 'Planta' }[estado.plano];
     $('nota-plano-base').classList.toggle('hidden', !armando);
     $('panel-cilindro').classList.toggle('hidden', estado.superficie !== 'cilindro');
     $('panel-esfera').classList.toggle('hidden', estado.superficie !== 'esfera');
@@ -1540,13 +1686,6 @@ document.querySelectorAll('[data-superficie]').forEach((b) => {
 $('btn-trazar-curva').addEventListener('click', () => {
     estado.armandoTraza = true;
     sincronizarSuperficie();
-});
-
-document.querySelectorAll('[data-plano]').forEach((b) => {
-    b.addEventListener('click', () => {
-        estado.plano = b.dataset.plano;
-        sincronizarSuperficie();
-    });
 });
 
 $('input-desplazamiento').addEventListener('input', (e) => {
@@ -1853,16 +1992,21 @@ function ajustarTamano() {
     const w = superficie.clientWidth, h = superficie.clientHeight;
     if (!w || !h) return;
     renderer.setSize(w, h);
-    camara.aspect = w / h;
-    camara.updateProjectionMatrix();
+    camPersp.aspect = w / h;
+    camPersp.updateProjectionMatrix();
+    camParalela.left = camParalela.bottom * (w / h);
+    camParalela.right = camParalela.top * (w / h);
+    camParalela.updateProjectionMatrix();
 }
 new ResizeObserver(ajustarTamano).observe(superficie);
 
 function animar() {
     requestAnimationFrame(animar);
-    controles.update();
+    if (transicion) avanzarTransicion();
+    else controles.update();
     esferaEntorno.position.copy(camara.position);
     renderer.render(escena, camara);
+    cuboVista.render(camara);
 }
 
 /* ---------------------------------------------------------------- inicio */
