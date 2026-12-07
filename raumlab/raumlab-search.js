@@ -57,6 +57,7 @@
 
         { titulo: 'Crear', modulo: 'espacio_INM', folder: 'espacio_inm', file: 'index.html', hash: 'mode=mode-crear', palabras: 'cubemap equirectangular panorama construir representación mapa de cubos', descripcion: 'Construye una proyección equirectangular a partir de un mapa de cubos, o al revés.' },
         { titulo: 'Visualizar', modulo: 'espacio_INM', folder: 'espacio_inm', file: 'index.html', hash: 'mode=mode-ver', palabras: 'visor ver panorama', descripcion: 'Ver un panorama ya creado en el visor inmersivo.' },
+        { titulo: 'Recorrido', modulo: 'espacio_INM', folder: 'espacio_inm', file: 'index.html', hash: 'mode=mode-recorrido', palabras: 'recorrido virtual tour panoramas enlazados plano puntos información visita', descripcion: 'Arma un recorrido virtual enlazando panoramas, con puntos de información y plano.' },
         { titulo: 'Galería', modulo: 'espacio_INM', folder: 'espacio_inm', file: 'index.html', hash: 'mode=mode-coleccion', palabras: 'colección ejemplos', descripcion: 'Ejemplos de panoramas ya realizados.' },
         { titulo: 'Tutoriales', modulo: 'espacio_INM', folder: 'espacio_inm', file: 'index.html', hash: 'mode=mode-ayuda', palabras: 'ayuda instrucciones', descripcion: 'Guía de uso del módulo.' },
     ];

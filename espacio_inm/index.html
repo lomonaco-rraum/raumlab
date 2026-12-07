@@ -69,6 +69,7 @@
         <nav class="rc-subnav">
             <button type="button" class="mode-btn" data-mode="mode-crear">Crear</button>
             <button type="button" class="mode-btn" data-mode="mode-ver">Visualizar</button>
+            <button type="button" class="mode-btn" data-mode="mode-recorrido">Recorrido</button>
             <button type="button" class="mode-btn" data-mode="mode-coleccion">Galería</button>
             <button type="button" class="mode-btn" data-mode="mode-ayuda">Tutoriales</button>
         </nav>
@@ -81,6 +82,7 @@
     <ul class="rc-nav-list rc-nav-modes">
         <li class="rc-nav-item"><button class="rc-nav-link mode-btn" data-mode="mode-crear">Crear</button></li>
         <li class="rc-nav-item"><button class="rc-nav-link mode-btn" data-mode="mode-ver">Visualizar</button></li>
+        <li class="rc-nav-item"><button class="rc-nav-link mode-btn" data-mode="mode-recorrido">Recorrido</button></li>
         <li class="rc-nav-item"><button class="rc-nav-link mode-btn" data-mode="mode-coleccion">Galería</button></li>
         <li class="rc-nav-item"><button class="rc-nav-link mode-btn" data-mode="mode-ayuda">Tutoriales</button></li>
     </ul>
@@ -453,6 +455,133 @@
 
   </section>
 
+  <!-- ===================== Modo: Recorrido =====================
+       Recorrido virtual: varios panoramas enlazados por puntos (ir a otro
+       panorama / información con texto e imagen opcional), ubicados sobre
+       un plano. Se guarda y se abre como .zip (datos + imágenes): nada queda
+       en el navegador. Lógica en recorrido.js. -->
+  <section id="mode-recorrido" class="mode-content tool-main">
+
+    <!-- Columna izquierda: proyecto, panoramas, plano -->
+    <div class="rail-izquierdo rec-izq">
+      <div class="rec-bloque">
+        <div class="project-name-row rec-fila-nombre">
+          <label for="rec-nombre">Nombre</label>
+          <input type="text" id="rec-nombre" placeholder="Recorrido sin título" autocomplete="off">
+        </div>
+        <div class="rec-acciones">
+          <button type="button" class="btn-text" id="rec-nuevo">Nuevo</button>
+          <button type="button" class="btn-text" id="rec-abrir">Abrir</button>
+          <button type="button" class="btn-text" id="rec-guardar" disabled>Guardar</button>
+        </div>
+        <input type="file" id="rec-abrir-input" accept=".zip,application/zip" style="display:none;">
+        <div class="status" id="status-recorrido"></div>
+      </div>
+
+      <div class="rec-bloque rec-bloque-lista">
+        <span class="settings-heading">Panoramas</span>
+        <div class="rec-lista" id="rec-lista"></div>
+        <button type="button" class="btn-text btn-full" id="rec-agregar">+ Agregar panoramas</button>
+        <input type="file" id="rec-agregar-input" accept="image/*" multiple style="display:none;">
+      </div>
+
+      <div class="rec-bloque">
+        <span class="settings-heading">Plano</span>
+        <div class="rec-plano" id="rec-plano"></div>
+        <div class="rec-plano-acciones">
+          <button type="button" class="btn-text" id="rec-plano-cargar">Cargar plano</button>
+          <button type="button" class="btn-text" id="rec-plano-quitar" disabled>Quitar</button>
+        </div>
+        <input type="file" id="rec-plano-input" accept="image/*" style="display:none;">
+      </div>
+
+    </div>
+
+    <!-- Columna central: Editar / Recorrer + visor -->
+    <div class="center-column">
+      <div class="viewer-panel">
+        <div class="rec-modos">
+          <button type="button" class="orient-btn active" data-rec-modo="editar">Editar</button>
+          <button type="button" class="orient-btn" data-rec-modo="recorrer">Recorrer</button>
+        </div>
+        <div id="viewer-recorrido">
+          <div class="rec-etiqueta" id="rec-etiqueta" hidden></div>
+          <div class="rec-minimapa" id="rec-minimapa" hidden></div>
+          <div class="rec-ficha" id="rec-ficha" hidden>
+            <button type="button" class="rec-ficha-cerrar" id="rec-ficha-cerrar" aria-label="Cerrar">✕</button>
+            <h3 class="cedula-titulo" id="rec-ficha-titulo"></h3>
+            <img id="rec-ficha-imagen" alt="" hidden>
+            <p class="cedula-descripcion" id="rec-ficha-texto"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Columna derecha: datos del panorama y del punto elegidos -->
+    <div class="rail-derecho rec-der">
+
+      <p class="status" id="rec-vacio">Agregá panoramas (imágenes equirectangulares 2:1) desde la columna izquierda para empezar.</p>
+
+      <div id="rec-panel-pano" hidden>
+        <span class="settings-heading">Panorama</span>
+        <div class="project-name-row">
+          <label for="rec-pano-nombre">Nombre</label>
+          <input type="text" id="rec-pano-nombre" autocomplete="off">
+        </div>
+        <div class="rec-botones">
+          <button type="button" class="btn-text btn-full" id="rec-vista">Usar esta vista al entrar</button>
+          <button type="button" class="btn-text btn-full" id="rec-inicio">Empezar el recorrido acá</button>
+          <button type="button" class="btn-text btn-full" id="rec-quitar-pano">Quitar panorama</button>
+        </div>
+      </div>
+
+      <div id="rec-panel-puntos" hidden>
+        <span class="settings-heading">Puntos</span>
+        <button type="button" class="btn-text btn-full" id="rec-agregar-punto">+ Agregar punto</button>
+        <p class="status" id="rec-ayuda-punto"></p>
+
+        <div id="rec-punto" hidden>
+          <div class="orient-buttons rec-tipos">
+            <button type="button" class="orient-btn" data-tipo="ir">Ir a</button>
+            <button type="button" class="orient-btn" data-tipo="info">Información</button>
+          </div>
+
+          <div id="rec-punto-ir">
+            <span class="settings-heading">Destino</span>
+            <div class="rec-destinos" id="rec-destinos"></div>
+          </div>
+
+          <div id="rec-punto-info">
+            <div class="project-name-row">
+              <label for="rec-titulo">Título</label>
+              <input type="text" id="rec-titulo" autocomplete="off">
+            </div>
+            <textarea id="rec-texto" class="rec-texto" rows="4" placeholder="Texto"></textarea>
+            <div class="cube-face rec-imagen">
+              <button type="button" class="file-btn" data-target="rec-imagen-input" id="rec-imagen-btn">+</button>
+              <span>Imagen (opcional)</span>
+              <button type="button" class="rec-link" id="rec-imagen-quitar" hidden>Quitar</button>
+              <input type="file" id="rec-imagen-input" accept="image/*" style="display:none;">
+            </div>
+          </div>
+
+          <div class="rec-botones">
+            <button type="button" class="btn-text btn-full" id="rec-mover-punto">Reubicar punto</button>
+            <button type="button" class="btn-text btn-full" id="rec-quitar-punto">Quitar punto</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="rec-panel-recorrer" hidden>
+        <span class="settings-heading">Estás en</span>
+        <p class="cedula-titulo" id="rec-actual"></p>
+        <p class="status">Tocá las flechas para pasar a otro panorama y los puntos «i» para ver información. Si hay plano, tocá un punto del plano para saltar ahí.</p>
+      </div>
+
+    </div>
+
+  </section>
+
   <!-- ===================== Modo: Galería (Colección RaumLab) ===================== -->
   <section id="mode-coleccion" class="mode-content tool-main">
 
@@ -496,6 +625,7 @@
       <aside class="instr-nav">
         <button type="button" class="instr-nav-item" data-instr="instr-crear">Crear</button>
         <button type="button" class="instr-nav-item" data-instr="instr-visualizar">Visualizar</button>
+        <button type="button" class="instr-nav-item" data-instr="instr-recorrido">Recorrido</button>
         <button type="button" class="instr-nav-item" data-instr="instr-coleccion">Galería</button>
       </aside>
 
@@ -506,7 +636,8 @@
           <p>
             espacio_INM genera y visualiza panoramas esféricos (imágenes de
             360°) a partir de un mapa de cubos, y también hace el camino
-            inverso: convierte un panorama ya armado en sus 6 caras. Corre
+            inverso: convierte un panorama ya armado en sus 6 caras. Además
+            permite armar recorridos virtuales enlazando varios panoramas. Corre
             enteramente en el navegador — ninguna imagen se sube a ningún
             servidor.
           </p>
@@ -574,6 +705,36 @@
           </p>
         </div>
 
+        <div class="instr-body" id="instr-recorrido">
+          <h2>Recorrido</h2>
+          <p>
+            Arma un recorrido virtual: varios panoramas enlazados entre sí
+            por puntos que se tocan para pasar de uno a otro, puntos de
+            información (texto, con imagen opcional) y un plano que muestra
+            dónde se está y permite saltar de un lugar a otro.
+          </p>
+
+          <h3>Armar el recorrido, paso a paso</h3>
+          <ol>
+            <li>Con <strong>+ Agregar panoramas</strong> subí las imágenes equirectangulares (relación 2:1). Se pueden elegir varias a la vez. Cada una aparece en la lista; tocá su nombre para verla.</li>
+            <li>A la derecha, poné un nombre a cada panorama. Girá la vista hasta donde quieras que mire quien llega y apretá <strong>Usar esta vista al entrar</strong>. En el panorama por el que empieza la visita, apretá <strong>Empezar el recorrido acá</strong>.</li>
+            <li>Para agregar un punto, apretá <strong>+ Agregar punto</strong> y después tocá el lugar del panorama donde va. Elegí su tipo: <strong>Ir a</strong> (y el panorama de destino) o <strong>Información</strong> (título, texto e imagen opcional).</li>
+            <li>Tocá un punto ya puesto para editarlo, <strong>Reubicar punto</strong> para moverlo o <strong>Quitar punto</strong> para borrarlo.</li>
+            <li>Si tenés un plano, cargalo con <strong>Cargar plano</strong>. Con un panorama elegido, tocá el plano en el lugar donde fue tomado. Repetí con cada panorama.</li>
+            <li>Pasá a <strong>Recorrer</strong> (arriba del visor) para probarlo como lo verá otra persona.</li>
+          </ol>
+
+          <h3>Guardar y compartir</h3>
+          <p>
+            <strong>Guardar</strong> descarga un archivo <code>.zip</code> con
+            todas las imágenes y los datos del recorrido. Nada queda guardado
+            en el navegador: si cerrás o recargás la página sin guardar, el
+            recorrido se pierde. Para seguir trabajando, o para que otra
+            persona lo recorra, se abre ese mismo archivo con
+            <strong>Abrir</strong>.
+          </p>
+        </div>
+
         <div class="instr-body" id="instr-coleccion">
           <h2>Galería</h2>
           <p>
@@ -636,6 +797,7 @@
 <script src="vendor/jszip.min.js"></script>
 
 <script src="espacio-inm.js"></script>
+<script src="recorrido.js"></script>
 
     <!-- Contador de visitas (GoatCounter: sin cookies ni datos personales) -->
     <script data-goatcounter="https://raumlab.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
