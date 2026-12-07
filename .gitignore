@@ -2,3 +2,8 @@
 Thumbs.db
 .vscode/
 *.log
+
+# Notas de trabajo: quedan en la computadora, no se publican.
+*.md
+*.txt
+!robots.txt
