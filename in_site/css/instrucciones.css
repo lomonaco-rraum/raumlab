@@ -112,7 +112,10 @@
     font-size: 0.85em;
 }
 
-.instr-body ol { padding-left: 20px; }
+/* Listas con sangría propia: el panel recorta lo que sale por la izquierda
+   (en escritorio scrollea), y sin esto las viñetas quedaban afuera. */
+.instr-body ol,
+.instr-body ul { padding-left: 20px; }
 
 .instr-body li {
     font-family: var(--font-geist);

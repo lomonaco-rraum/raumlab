@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tutoriales — estereo_GRAF</title>
+    <link rel="icon" href="../raumlab/favicon.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@100;300;400;500;700;800&family=Space+Grotesk:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <!-- Misma página de Tutoriales que in_SITE (estilos compartidos). -->
+    <link rel="stylesheet" href="../in_site/css/styles.css">
+    <link rel="stylesheet" href="../raumlab/raumlab-chrome.css">
+    <link rel="stylesheet" href="../raumlab/raumlab-search.css">
+    <link rel="stylesheet" href="../in_site/css/instrucciones.css">
+</head>
+<body class="rc-body">
+
+    <div class="rc-bg-layer" aria-hidden="true"></div>
+
+    <div class="rc-header-stack">
+        <header class="rc-topbar">
+            <button class="rc-hamburger-btn" id="navToggle" type="button" aria-expanded="false" aria-controls="navPanel" aria-label="Abrir menú">
+                <span class="rc-hamburger-icon" aria-hidden="true">
+                    <span class="bar"></span>
+                    <span class="bar"></span>
+                    <span class="bar"></span>
+                </span>
+            </button>
+            <a href="../raumlab/index.html" class="rc-topbar-logo">
+                <span class="logo-raum">raum</span><span class="logo-lab">lab</span>
+            </a>
+            <a href="../raumlab/index.html" tabindex="-1" aria-hidden="true">
+                <img src="../raumlab/favicontransparente.png" alt="" class="rc-topbar-logo-icon">
+            </a>
+            <button class="rc-lang-pill" type="button" title="Selector de idioma — próximamente EN / FR / PT">ES</button>
+        </header>
+        <div class="rc-header-rule"></div>
+        <div class="rc-module-subheader">
+            <p class="rc-breadcrumb">/estereo_GRAF</p>
+            <nav class="rc-subnav">
+                <a href="index.html">Mapa de cubos</a>
+                <a href="equirrectangular.html">Equirrectangular</a>
+                <a href="espacial.html">Espacial</a>
+                <a href="tutoriales.html" class="active">Tutoriales</a>
+            </nav>
+        </div>
+    </div>
+
+    <div class="rc-nav-scrim" id="navScrim"></div>
+
+    <nav class="rc-nav-panel" id="navPanel">
+        <ul class="rc-nav-list rc-nav-modes">
+            <li class="rc-nav-item"><a class="rc-nav-link" href="index.html">Mapa de cubos</a></li>
+            <li class="rc-nav-item"><a class="rc-nav-link" href="equirrectangular.html">Equirrectangular</a></li>
+            <li class="rc-nav-item"><a class="rc-nav-link" href="espacial.html">Espacial</a></li>
+            <li class="rc-nav-item"><a class="rc-nav-link active" href="tutoriales.html">Tutoriales</a></li>
+        </ul>
+        <ul class="rc-nav-list">
+            <li class="rc-nav-item has-sub open" id="recursosItem">
+                <a class="rc-nav-link" href="../raumlab/index.html#recursos">Recursos</a>
+                <ul class="rc-nav-sublist" id="recursosSub" style="max-height: 220px;">
+                    <li><a href="../espacio_inm/index.html">espacio_INM</a></li>
+                    <li><a href="../in_site/index.html">in_SITE</a></li>
+                    <li><a href="../mono_plano/index.html">trans_FORMA</a></li>
+                    <li><a href="index.html" class="active">estereo_GRAF</a></li>
+                </ul>
+            </li>
+            <li class="rc-nav-item"><a class="rc-nav-link" href="../raumlab/index.html#investigacion">Investigación</a></li>
+            <li class="rc-nav-item"><a class="rc-nav-link" href="../raumlab/index.html#educacion">Educación</a></li>
+            <li class="rc-nav-item"><a class="rc-nav-link" href="../raumlab/index.html#contacto">Contacto</a></li>
+        </ul>
+    </nav>
+
+    <div class="instr-layout">
+
+        <!-- Sin ítem activo al entrar: el panel arranca con el texto general. -->
+        <aside class="instr-nav">
+            <button type="button" class="instr-nav-item" data-instr="instr-proyecto">Proyecto y archivos</button>
+            <button type="button" class="instr-nav-item" data-instr="instr-cubos">Mapa de cubos</button>
+            <button type="button" class="instr-nav-item" data-instr="instr-equi">Equirrectangular</button>
+            <button type="button" class="instr-nav-item" data-instr="instr-espacial">Espacial</button>
+        </aside>
+
+        <div class="instr-panel">
+
+            <div class="instr-body active" id="instr-general">
+                <h2>¿Qué es estereo_GRAF?</h2>
+                <p>
+                    Una herramienta para dibujar el espacio que te rodea. En
+                    vez de una hoja que tenés enfrente, dibujás sobre todo lo
+                    que se ve desde un punto: adelante, a los costados, atrás,
+                    arriba y abajo. Sirve para croquis de interiores,
+                    perspectivas esféricas, ejercicios de percepción y dibujo
+                    inmersivo.
+                </p>
+                <h3>Tres formas de dibujar, un mismo proyecto</h3>
+                <ul>
+                    <li><strong>Mapa de cubos</strong>: lo que te rodea, abierto como las seis caras de un cubo. Cada cara es lo que ves mirando hacia ese lado.</li>
+                    <li><strong>Equirrectangular</strong>: lo mismo, en una sola imagen de 360° × 180°, el formato de las fotos panorámicas.</li>
+                    <li><strong>Espacial</strong>: dibujo en tres dimensiones, en metros, alrededor de una escena que podés recorrer.</li>
+                </ul>
+                <p>Elegí un tema de la lista para ver sus instrucciones. Si es la primera vez, empezá por <strong>Proyecto y archivos</strong>.</p>
+            </div>
+
+            <div class="instr-body" id="instr-proyecto">
+                <h2>Proyecto y archivos</h2>
+
+                <h3>Nada se guarda solo</h3>
+                <p>
+                    estereo_GRAF no guarda nada en el navegador ni en ningún
+                    servidor: tu dibujo existe solo mientras la página está
+                    abierta. Para conservarlo, usá <strong>Guardar (.EGR)</strong>
+                    (panel izquierdo): se descarga un archivo <code>.egr</code>
+                    con todo el proyecto. Para retomarlo, abrilo con el ícono de
+                    la carpeta.
+                </p>
+                <p>
+                    Si recargás la página, la cerrás o te vas sin guardar, se
+                    pierde lo que hayas hecho. En computadora el navegador te
+                    avisa antes; en algunos celulares (por ejemplo, en iPhone)
+                    no hay aviso.
+                </p>
+
+                <h3>Pasar de una pestaña a otra</h3>
+                <p>
+                    Cada pestaña es una página aparte: al cambiar de pestaña,
+                    el dibujo no viaja solo. El <code>.egr</code> es el mismo
+                    para las tres, así que el camino es:
+                </p>
+                <ol>
+                    <li>En la pestaña donde estás, <strong>Guardar (.EGR)</strong>.</li>
+                    <li>Pasá a la otra pestaña.</li>
+                    <li>Abrí el archivo con el ícono de la carpeta.</li>
+                </ol>
+                <p>
+                    Lo dibujado en Mapa de cubos y Equirrectangular es lo mismo
+                    visto de dos maneras: se ve igual en las dos. Lo dibujado
+                    en Espacial también aparece en ellas (ver
+                    <strong>Espacial</strong>), y lo de ellas aparece en
+                    Espacial como un horizonte lejano.
+                </p>
+
+                <h3>Capas</h3>
+                <p>
+                    Las capas (panel derecho) son compartidas por las tres
+                    pestañas. Tocá una para dibujar en ella, doble clic para
+                    cambiarle el nombre, y el ojo para mostrarla u ocultarla.
+                    La goma borra solo en la capa activa.
+                </p>
+
+                <h3>Deshacer</h3>
+                <p>
+                    Las flechas de arriba del panel derecho deshacen y rehacen
+                    (también <code>Ctrl+Z</code> y <code>Ctrl+Y</code>): trazos,
+                    borrados y cambios en imágenes y textos.
+                </p>
+            </div>
+
+            <div class="instr-body" id="instr-cubos">
+                <h2>Mapa de cubos</h2>
+                <p>
+                    Imaginate parada dentro de un cubo: cada cara es lo que ves
+                    mirando hacia ese lado (90° × 90°). El mapa las muestra
+                    abiertas en cruz: Adelante al centro, Izquierda, Derecha y
+                    Atrás a los lados, Arriba y Abajo encima y debajo.
+                </p>
+
+                <h3>Dibujar</h3>
+                <ul>
+                    <li><strong>Lápiz</strong> y <strong>Recta</strong>, con cinco pinceles: línea, grafito, tinta, carbonilla y aguada. Con lápiz óptico, responden a la presión.</li>
+                    <li>Una recta que cruza de una cara a otra se quiebra en el borde: así se ve una recta del espacio desde adentro.</li>
+                    <li><strong>Goma</strong>: borra lo que toca en la capa activa.</li>
+                    <li><strong>Imagen</strong> y <strong>Texto</strong>: elegís y tocás dónde ponerlos. Con <strong>Seleccionar</strong> los movés y ajustás tamaño, giro y opacidad; <strong>Ajustar a la cara</strong> estira una imagen para llenar justo una cara.</li>
+                    <li><strong>Seleccionar</strong> también mueve trazos.</li>
+                </ul>
+
+                <h3>Plantilla</h3>
+                <ul>
+                    <li><strong>Grilla de perspectiva</strong>: seis puntos de fuga, uno en el centro de cada cara, más el horizonte. Dibujando sobre ella, lo trazado se ve derecho desde adentro.</li>
+                    <li><strong>Límites de caras</strong>: los bordes y nombres de las caras.</li>
+                    <li><strong>Cargar fondo</strong>: una imagen para dibujar encima, en mapa de cubos (4:3) o equirrectangular (2:1); si viene en el otro formato, se convierte sola.</li>
+                </ul>
+
+                <h3>Ver</h3>
+                <ul>
+                    <li><strong>Plana</strong>: el mapa. Rueda del mouse para acercar; clic derecho o de la rueda (o la herramienta <strong>Mover vista</strong>) para desplazar. En pantalla táctil, con dos dedos.</li>
+                    <li><strong>Desde adentro</strong>: como si estuvieras parada en el centro. Se mira alrededor arrastrando con clic derecho (o con <strong>Mover vista</strong>; en pantalla táctil, con dos dedos), y se puede seguir dibujando.</li>
+                </ul>
+
+                <h3>Dibujo analógico</h3>
+                <p>
+                    <strong>Descargar plantilla</strong> genera un PDF (A4 o A3)
+                    con las guías, para imprimir y dibujar a mano. Después
+                    podés escanear o fotografiar el dibujo y subirlo con
+                    <strong>Cargar fondo</strong>.
+                </p>
+
+                <h3>Exportar</h3>
+                <p>
+                    El dibujo y el fondo, sin guías, como imagen PNG en mapa de
+                    cubos o equirrectangular. Una imagen equirrectangular se
+                    puede ver en cualquier visor de fotos 360°.
+                </p>
+            </div>
+
+            <div class="instr-body" id="instr-equi">
+                <h2>Equirrectangular</h2>
+                <p>
+                    Todo lo que te rodea en una sola imagen el doble de ancha
+                    que de alta: de izquierda a derecha das una vuelta
+                    completa (360°), y de arriba abajo vas de mirar al cielo a
+                    mirar el piso (180°). El horizonte es la línea del medio.
+                    Es el formato de las fotos panorámicas y de los visores
+                    360°.
+                </p>
+                <p>
+                    Las rectas del espacio acá se ven curvas, y cerca de arriba
+                    y de abajo todo se estira: es normal. Mirá el resultado
+                    con <strong>Desde adentro</strong> para verlo derecho.
+                </p>
+                <p>
+                    Las herramientas, la plantilla, el dibujo analógico y la
+                    exportación son las mismas que en
+                    <strong>Mapa de cubos</strong>. Además, se pueden mostrar
+                    <strong>Meridianos y paralelos</strong> cada 15°, como en
+                    un globo terráqueo.
+                </p>
+            </div>
+
+            <div class="instr-body" id="instr-espacial">
+                <h2>Espacial</h2>
+                <p>
+                    Dibujo en tres dimensiones, en metros. Cada trazo queda en
+                    el espacio y lo podés mirar desde cualquier lado.
+                </p>
+
+                <h3>Superficie de dibujo</h3>
+                <p>
+                    El trazo se apoya sobre una superficie invisible, que se ve
+                    como una cuadrícula. Hay cuatro:
+                </p>
+                <ul>
+                    <li><strong>Plano</strong>: frente, lateral o superior. Se cambia tocando una cara de la caja del visor; con <strong>Posición</strong> y <strong>Giro</strong> lo movés.</li>
+                    <li><strong>Cilindro</strong>: de eje vertical, apoyado en el piso.</li>
+                    <li><strong>Esfera</strong>.</li>
+                    <li><strong>Traza</strong>: dibujás una curva a mano alzada y se levanta como una pared.</li>
+                </ul>
+                <p>
+                    Moviendo la superficie entre trazo y trazo, el dibujo gana
+                    profundidad. Si dibujás todo sobre un mismo plano, el
+                    resultado es un dibujo plano en el espacio.
+                </p>
+
+                <h3>Pinceles</h3>
+                <ul>
+                    <li><strong>Cinta</strong>: un trazo chato, apoyado sobre la superficie, que se ensancha con la presión.</li>
+                    <li><strong>Cilíndrico</strong>: un tubo con volumen, de puntas romas.</li>
+                    <li><strong>Trazo</strong>: un tubo con volumen que se afina en las puntas.</li>
+                </ul>
+                <p>
+                    Los tres responden a la presión del lápiz. También hay
+                    <strong>Imagen</strong> y <strong>Texto</strong>, que se
+                    apoyan sobre la superficie (y se curvan con ella).
+                </p>
+
+                <h3>Mirar la escena</h3>
+                <ul>
+                    <li>Rueda del mouse para acercar; clic derecho o de la rueda para desplazar; <strong>Mover vista</strong> para girar. En pantalla táctil, dos dedos acercan y giran.</li>
+                    <li><strong>Caja del visor</strong> (arriba a la derecha): una cara da la vista de frente, de costado o desde arriba (sin perspectiva) y pone el plano de dibujo en esa dirección; un vértice da una vista axonométrica. Al girar con el mouse se vuelve a la perspectiva.</li>
+                    <li><strong>Altura de los ojos</strong>: te para en el centro de la escena, a 1,60 m, para mirar alrededor como en un interior.</li>
+                    <li><strong>Piso con grilla</strong> (1 m) y <strong>Entorno 360°</strong> (lo dibujado en las otras pestañas y el fondo, como un horizonte lejano) se prenden y apagan en el panel izquierdo.</li>
+                </ul>
+
+                <h3>Verlo en Mapa de cubos y Equirrectangular</h3>
+                <p>
+                    Guardá el <code>.egr</code> y abrilo en esas pestañas: lo
+                    de Espacial aparece tal como se ve parada en un punto de la
+                    escena, con los ojos a 1,60 m. El punto se elige con
+                    <strong>Punto de vista</strong>, tocando en la planta.
+                    Ahí solo se ve: se edita en Espacial.
+                </p>
+
+                <h3>Exportar</h3>
+                <ul>
+                    <li><strong>Modelo 3D (GLB)</strong>: en metros, una pieza por capa, para montar en una sala de in_SITE o abrir en otros programas.</li>
+                    <li><strong>Vista actual (PNG o PDF)</strong>: lo que se ve en el visor, por ejemplo una vista de frente, una planta o una axonometría, con o sin la superficie de dibujo.</li>
+                </ul>
+            </div>
+
+        </div>
+
+    </div>
+
+    <a href="../raumlab/index.html#recursos" class="rc-back-link">
+        <img src="../raumlab/flecha_derecha_ui.png" alt="" class="back-arrow-img">
+        VOLVER
+    </a>
+
+    <footer class="rc-footer">
+        <div class="rc-footer-rule"></div>
+        <p class="rc-footer-copyright">© 2026 raumlab<br>Rosario, Argentina</p>
+    </footer>
+
+    <script src="../raumlab/raumlab-chrome.js"></script>
+    <script src="../raumlab/raumlab-search.js"></script>
+    <script>
+        document.querySelectorAll('.instr-nav-item').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.instr-nav-item').forEach((b) => {
+                    b.classList.toggle('active', b === btn);
+                });
+                document.querySelectorAll('.instr-body').forEach((p) => p.classList.remove('active'));
+                document.getElementById(btn.dataset.instr).classList.add('active');
+            });
+        });
+    </script>
+</body>
+</html>

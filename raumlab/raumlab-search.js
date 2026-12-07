@@ -42,6 +42,7 @@
         { titulo: 'Mapa de cubos', modulo: 'estereo_GRAF', folder: 'estereo_graf', file: 'index.html', palabras: 'dibujo plantilla cubemap perspectiva cúbica capas', descripcion: 'Dibujar sobre la plantilla de mapa de cubos, en plano o desde adentro.' },
         { titulo: 'Equirrectangular', modulo: 'estereo_GRAF', folder: 'estereo_graf', file: 'equirrectangular.html', palabras: 'dibujo plantilla equirectangular 360 esférica meridianos paralelos perspectiva capas', descripcion: 'Dibujar sobre la plantilla equirrectangular, en plano o desde adentro.' },
         { titulo: 'Espacial', modulo: 'estereo_GRAF', folder: 'estereo_graf', file: 'espacial.html', palabras: 'dibujo espacial tres dimensiones 3D trazos aire GLB plano de dibujo', descripcion: 'Dibujar en tres dimensiones sobre un plano guía y exportar el modelo (GLB).' },
+        { titulo: 'Tutoriales', modulo: 'estereo_GRAF', folder: 'estereo_graf', file: 'tutoriales.html', palabras: 'ayuda instrucciones', descripcion: 'Guía de uso del módulo.' },
 
         { titulo: 'Proyectos', modulo: 'in_SITE', folder: 'in_site', file: 'editor.html', palabras: 'editor salas 3D crear sala escenas virtuales modelos tridimensionales', descripcion: 'Diseñar una escena virtual a partir de imágenes, videos y modelos 3D.' },
         { titulo: 'Visualizador', modulo: 'in_SITE', folder: 'in_site', file: 'viewer.html', palabras: 'visor ver sala', descripcion: 'Ver una sala ya creada, con experiencia inmersiva en RA.' },
