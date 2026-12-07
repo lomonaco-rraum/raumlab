@@ -69,7 +69,6 @@
         <nav class="rc-subnav">
             <button type="button" class="mode-btn" data-mode="mode-crear">Crear</button>
             <button type="button" class="mode-btn" data-mode="mode-ver">Visualizar</button>
-            <button type="button" class="mode-btn" data-mode="mode-recorrido">Recorrido</button>
             <button type="button" class="mode-btn" data-mode="mode-coleccion">Galería</button>
             <button type="button" class="mode-btn" data-mode="mode-ayuda">Tutoriales</button>
         </nav>
@@ -82,7 +81,6 @@
     <ul class="rc-nav-list rc-nav-modes">
         <li class="rc-nav-item"><button class="rc-nav-link mode-btn" data-mode="mode-crear">Crear</button></li>
         <li class="rc-nav-item"><button class="rc-nav-link mode-btn" data-mode="mode-ver">Visualizar</button></li>
-        <li class="rc-nav-item"><button class="rc-nav-link mode-btn" data-mode="mode-recorrido">Recorrido</button></li>
         <li class="rc-nav-item"><button class="rc-nav-link mode-btn" data-mode="mode-coleccion">Galería</button></li>
         <li class="rc-nav-item"><button class="rc-nav-link mode-btn" data-mode="mode-ayuda">Tutoriales</button></li>
     </ul>
@@ -119,6 +117,11 @@
 
       <!-- Columna izquierda: nombre, operación, modo, acciones -->
       <div class="rail-izquierdo">
+
+        <div class="orient-buttons sub-selector" data-sub-de="mode-crear">
+          <button type="button" class="orient-btn active" data-sub="panorama">Panorama</button>
+          <button type="button" class="orient-btn" data-sub="recorrido">Recorrido</button>
+        </div>
 
         <div class="project-name-row">
           <label for="project-name">Proyecto</label>
@@ -354,6 +357,11 @@
     <section id="eq2cm" class="tool-main tab-content">
 
       <div class="rail-izquierdo">
+        <div class="orient-buttons sub-selector" data-sub-de="mode-crear">
+          <button type="button" class="orient-btn active" data-sub="panorama">Panorama</button>
+          <button type="button" class="orient-btn" data-sub="recorrido">Recorrido</button>
+        </div>
+
         <div class="cube-face">
           <button type="button" class="file-btn" data-target="eqr">+</button>
           <span>Equirectangular</span>
@@ -385,6 +393,10 @@
 
     <!-- Columna izquierda: carga -->
     <div class="rail-izquierdo">
+      <div class="orient-buttons sub-selector" data-sub-de="mode-ver">
+        <button type="button" class="orient-btn active" data-sub="panorama">Panorama</button>
+        <button type="button" class="orient-btn" data-sub="recorrido">Recorrido</button>
+      </div>
       <div class="cube-face">
         <button type="button" class="file-btn" data-target="viewer-input">+</button>
         <span>Equirectangular</span>
@@ -455,15 +467,20 @@
 
   </section>
 
-  <!-- ===================== Modo: Recorrido =====================
-       Recorrido virtual: varios panoramas enlazados por puntos (ir a otro
-       panorama / información con texto e imagen opcional), ubicados sobre
-       un plano. Se guarda y se abre como archivo .inm (datos + imágenes): nada queda
+  <!-- ===================== Crear → Recorrido =====================
+       Editor del recorrido virtual: varios panoramas enlazados por puntos
+       (ir a otro panorama / información con texto e imagen opcional),
+       ubicados sobre un plano o esquema. Se guarda como proyecto (.inmp) y
+       se exporta como visita (.inm) para Visualizar → Recorrido. Nada queda
        en el navegador. Lógica en recorrido.js. -->
-  <section id="mode-recorrido" class="mode-content tool-main">
+  <section id="mode-crear-recorrido" class="mode-content tool-main">
 
     <!-- Columna izquierda: proyecto, panoramas, plano -->
     <div class="rail-izquierdo rec-izq">
+      <div class="orient-buttons sub-selector" data-sub-de="mode-crear">
+        <button type="button" class="orient-btn" data-sub="panorama">Panorama</button>
+        <button type="button" class="orient-btn active" data-sub="recorrido">Recorrido</button>
+      </div>
       <div class="rec-bloque">
         <div class="project-name-row rec-fila-nombre">
           <label for="rec-nombre">Nombre</label>
@@ -475,13 +492,14 @@
           <button type="button" class="btn-text rec-icono" id="rec-nuevo" title="Nuevo recorrido" aria-label="Nuevo recorrido">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
           </button>
-          <button type="button" class="btn-text rec-icono" id="rec-abrir" title="Abrir recorrido (.inm)" aria-label="Abrir recorrido">
+          <button type="button" class="btn-text rec-icono" id="rec-abrir" title="Abrir proyecto (.inmp)" aria-label="Abrir proyecto">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 14 1.45-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h3.93a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9H18a2 2 0 0 1 2 2v2"/></svg>
           </button>
         </div>
-        <button type="button" class="btn-text btn-full" id="rec-guardar" disabled>Guardar (.INM)</button>
-        <input type="file" id="rec-abrir-input" accept=".inm,application/octet-stream,application/zip" style="display:none;">
-        <div class="status" id="status-recorrido"></div>
+        <button type="button" class="btn-text btn-full" id="rec-guardar" disabled>Guardar proyecto (.INMP)</button>
+        <button type="button" class="btn-text btn-full" id="rec-exportar" disabled title="Archivo solo para recorrer, para compartir: se abre en Visualizar → Recorrido">Exportar visita (.INM)</button>
+        <input type="file" id="rec-abrir-input" accept=".inmp,application/octet-stream" style="display:none;">
+        <div class="status" id="rec-estado"></div>
       </div>
 
       <div class="rec-bloque rec-bloque-lista">
@@ -506,11 +524,11 @@
     <!-- Columna central: Editar / Recorrer + visor -->
     <div class="center-column">
       <div class="viewer-panel">
-        <div class="rec-modos">
+        <div class="rec-modos" id="rec-modos">
           <button type="button" class="orient-btn active" data-rec-modo="editar">Editar</button>
           <button type="button" class="orient-btn" data-rec-modo="recorrer">Recorrer</button>
         </div>
-        <div id="viewer-recorrido">
+        <div id="rec-visor" class="rec-visor">
           <div class="rec-etiqueta" id="rec-etiqueta" hidden></div>
           <div class="rec-minimapa" id="rec-minimapa" hidden></div>
           <div class="rec-ficha" id="rec-ficha" hidden>
@@ -602,6 +620,60 @@
 
   </section>
 
+  <!-- ===================== Visualizar → Recorrido =====================
+       Solo para recorrer: abre una visita (.inm) exportada desde Crear →
+       Recorrido. Mismo motor que el editor (recorrido.js), sin edición. -->
+  <section id="mode-ver-recorrido" class="mode-content tool-main">
+
+    <div class="rail-izquierdo rec-izq">
+      <div class="orient-buttons sub-selector" data-sub-de="mode-ver">
+        <button type="button" class="orient-btn" data-sub="panorama">Panorama</button>
+        <button type="button" class="orient-btn active" data-sub="recorrido">Recorrido</button>
+      </div>
+      <div class="rec-bloque">
+        <button type="button" class="btn-text btn-full" id="vrec-abrir">Abrir recorrido (.INM)</button>
+        <input type="file" id="vrec-abrir-input" accept=".inm,.inmp,application/octet-stream" style="display:none;">
+        <div class="status" id="vrec-estado"></div>
+        <p class="cedula-titulo rec-nombre-recorrido" id="vrec-nombre-recorrido"></p>
+      </div>
+
+      <div class="rec-bloque rec-bloque-lista" id="vrec-bloque-lista" hidden>
+        <span class="settings-heading">Panoramas</span>
+        <div class="rec-lista" id="vrec-lista"></div>
+      </div>
+
+      <div class="rec-bloque" id="vrec-bloque-plano" hidden>
+        <span class="settings-heading">Plano / esquema</span>
+        <div class="rec-plano" id="vrec-plano"></div>
+      </div>
+    </div>
+
+    <div class="center-column">
+      <div class="viewer-panel">
+        <div id="vrec-visor" class="rec-visor">
+          <div class="rec-etiqueta" id="vrec-etiqueta" hidden></div>
+          <div class="rec-minimapa" id="vrec-minimapa" hidden></div>
+          <div class="rec-ficha" id="vrec-ficha" hidden>
+            <button type="button" class="rec-ficha-cerrar" id="vrec-ficha-cerrar" aria-label="Cerrar">✕</button>
+            <h3 class="cedula-titulo" id="vrec-ficha-titulo"></h3>
+            <img id="vrec-ficha-imagen" alt="" hidden>
+            <p class="cedula-descripcion" id="vrec-ficha-texto"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="rail-derecho rec-der">
+      <p class="status" id="vrec-vacio">Abrí un recorrido (archivo .inm) para verlo. Los recorridos se arman en Crear → Recorrido.</p>
+      <div id="vrec-panel-recorrer" hidden>
+        <span class="settings-heading">Estás en</span>
+        <p class="cedula-titulo" id="vrec-actual"></p>
+        <p class="status">Tocá las flechas para pasar a otro panorama y los puntos «i» para ver información. Si hay plano, tocá un punto del plano para saltar ahí.</p>
+      </div>
+    </div>
+
+  </section>
+
   <!-- ===================== Modo: Galería (Colección RaumLab) ===================== -->
   <section id="mode-coleccion" class="mode-content tool-main">
 
@@ -667,7 +739,9 @@
         <div class="instr-body" id="instr-crear">
           <h2>Crear</h2>
           <p>
-            Dos operaciones. <strong>Mapa de cubos → Equirectangular</strong>:
+            Arriba a la izquierda se elige qué crear: <strong>Panorama</strong>
+            o <strong>Recorrido</strong> (ver la sección Recorrido). Para un
+            panorama hay dos operaciones. <strong>Mapa de cubos → Equirectangular</strong>:
             armás el panorama a partir de 6 caras sueltas o de una única
             imagen en cruz (4:3). <strong>Equirectangular → Mapa de
             cubos</strong>: el camino inverso — subís un panorama ya armado y
@@ -711,9 +785,12 @@
         <div class="instr-body" id="instr-visualizar">
           <h2>Visualizar</h2>
           <p>
-            Subís un panorama equirectangular propio para recorrerlo en el
+            Arriba a la izquierda se elige qué ver. <strong>Panorama</strong>:
+            subís un panorama equirectangular propio para recorrerlo en el
             visor esférico, con la posibilidad de verlo en Realidad Aumentada
-            desde el celular.
+            desde el celular. <strong>Recorrido</strong>: abrís una visita
+            (archivo <code>.inm</code>) para recorrerla (ver la sección
+            Recorrido).
           </p>
 
           <h3>Sobre la Realidad Aumentada</h3>
@@ -728,7 +805,9 @@
         <div class="instr-body" id="instr-recorrido">
           <h2>Recorrido</h2>
           <p>
-            Arma un recorrido virtual: varios panoramas enlazados entre sí
+            Se arma en <strong>Crear → Recorrido</strong> y se mira en
+            <strong>Visualizar → Recorrido</strong>. Un recorrido virtual son
+            varios panoramas enlazados entre sí
             por puntos que se tocan para pasar de uno a otro, puntos de
             información (texto, con imagen opcional) y un plano que muestra
             dónde se está y permite saltar de un lugar a otro.
@@ -746,12 +825,20 @@
 
           <h3>Guardar y compartir</h3>
           <p>
-            <strong>Guardar (.INM)</strong> descarga un archivo <code>.inm</code> (el formato propio de espacio_INM) con
-            todas las imágenes y los datos del recorrido. Nada queda guardado
-            en el navegador: si cerrás o recargás la página sin guardar, el
-            recorrido se pierde. Para seguir trabajando, o para que otra
-            persona lo recorra, se abre ese mismo archivo con
-            el ícono de <strong>Abrir</strong> (la carpeta). El ícono de la hoja con el «+» empieza un recorrido nuevo desde cero. Al abrir, acordate de pasar a <strong>Editar</strong> si el visor está en <strong>Recorrer</strong>.
+            Hay dos archivos, los dos con todas las imágenes y los datos del
+            recorrido:
+          </p>
+          <ul>
+            <li><strong>Guardar proyecto (.INMP)</strong>: tu archivo de trabajo. Para seguir editándolo, se abre en Crear → Recorrido con el ícono de <strong>Abrir</strong> (la carpeta).</li>
+            <li><strong>Exportar visita (.INM)</strong>: el archivo para compartir. Quien lo recibe lo abre en <strong>Visualizar → Recorrido</strong> y lo recorre, sin herramientas de edición. Crear no acepta visitas, así el proyecto queda con vos.</li>
+          </ul>
+          <p>
+            Nada queda guardado en el navegador: si cerrás o recargás la
+            página sin guardar el proyecto, el recorrido se pierde. El ícono
+            de la hoja con el «+» empieza un recorrido nuevo desde cero. Si al
+            abrir un proyecto no ves las herramientas de edición, pasá de
+            <strong>Recorrer</strong> a <strong>Editar</strong> (arriba del
+            visor).
           </p>
         </div>
 

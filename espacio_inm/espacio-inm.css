@@ -873,7 +873,7 @@ html, body.rc-body {
 
 .instr-body strong { font-weight: 500; }
 
-.instr-body ol { padding-left: 20px; }
+.instr-body ol, .instr-body ul { padding-left: 20px; }
 
 .instr-body li {
   font-family: var(--font-geist);
@@ -883,6 +883,20 @@ html, body.rc-body {
   color: var(--text-color);
   margin-bottom: 10px;
 }
+
+/* ================= Panorama | Recorrido =================
+   Selector arriba de la columna izquierda en Crear y Visualizar: cada uno
+   tiene la variante Panorama y la variante Recorrido (ver recorrido.js). */
+.sub-selector { flex-shrink: 0; }
+/* Al sumar el selector, la columna de Crear → Panorama ya no entraba en
+   el alto de escritorio. Se unifican sus espacios con el gap de 20px del
+   riel (antes se sumaban márgenes propios: 38–40px entre grupos). */
+.rail-izquierdo > .project-name-row { margin-bottom: 0; }
+.rail-izquierdo > .settings-group + .settings-group { margin-top: 0; }
+.rail-izquierdo > .actions { margin-top: 0; }
+.rec-nombre-recorrido { margin: 4px 0 0; }
+.rec-nombre-recorrido:empty { display: none; }
+.rec-bloque[hidden] { display: none; }
 
 /* ================= Recorrido =================
    Columna izquierda: proyecto arriba, lista de panoramas (la única parte
@@ -984,7 +998,7 @@ html, body.rc-body {
   margin-bottom: 12px;
 }
 
-#viewer-recorrido {
+.rec-visor {
   position: relative;
   overflow: hidden;
   width: 100%;
@@ -994,8 +1008,8 @@ html, body.rc-body {
   background: #000;
   box-sizing: border-box;
 }
-#viewer-recorrido.rec-armando canvas { cursor: crosshair; }
-#viewer-recorrido.rec-sobre-punto canvas { cursor: pointer; }
+.rec-visor.rec-armando canvas { cursor: crosshair; }
+.rec-visor.rec-sobre-punto canvas { cursor: pointer; }
 
 /* Lo que va dentro del visor (etiqueta, plano chico, ficha) vive dentro
    del contenedor de Panolens para que también se vea en pantalla
