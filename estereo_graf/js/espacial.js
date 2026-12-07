@@ -98,8 +98,8 @@ controles.update();
 /* ------------------------------------------------ caja de navegación */
 
 // Tocar la caja pone la vista en paralela: una cara da la vista plana de
-// frente a esa cara (y pone el plano de dibujo en esa orientación), una
-// arista o un vértice, una axonometría. Al girar a mano, la vista vuelve
+// frente a esa cara (y pone el plano de dibujo en esa orientación); un
+// vértice, una axonometría isométrica. Al girar a mano, la vista vuelve
 // sola a perspectiva.
 const DISTANCIA_PARALELA = 200; // lejos: nada de la escena queda detrás
 const DURACION_TRANSICION = 350; // ms
@@ -107,7 +107,7 @@ let transicion = null;       // giro animado hacia la vista elegida
 let dirParalela = null;      // dirección (centro → cámara) de la vista paralela
 
 const cuboVista = crearCuboVista($('lienzo-superficie'), {
-    titulo: 'Caja de navegación. Una cara: vista plana de frente y plano de dibujo en esa orientación. Una arista o un vértice: axonometría. Al girar la vista, vuelve a perspectiva.',
+    titulo: 'Caja de navegación. Una cara: vista plana de frente y plano de dibujo en esa orientación. Un vértice: axonometría isométrica. Al girar la vista, vuelve a perspectiva.',
     alElegir: elegirVistaDeCaja
 });
 
@@ -1652,7 +1652,7 @@ function sincronizarSuperficie() {
     $('panel-plano').classList.toggle('hidden', !conPlano);
     // El plano se elige en la caja de navegación: ahí se marcan sus caras.
     cuboVista.marcarPlano(conPlano ? estado.plano : null);
-    $('nombre-plano').textContent = { frente: 'Frente', lateral: 'Lateral', planta: 'Planta' }[estado.plano];
+    $('nombre-plano').textContent = { frente: 'Frente', lateral: 'Lateral', planta: 'Superior' }[estado.plano];
     $('nota-plano-base').classList.toggle('hidden', !armando);
     $('panel-cilindro').classList.toggle('hidden', estado.superficie !== 'cilindro');
     $('panel-esfera').classList.toggle('hidden', estado.superficie !== 'esfera');

@@ -2,8 +2,7 @@
    estereo_GRAF — CAJA DE NAVEGACIÓN (cuboVista.js)
 
    Un cubo chico en la esquina del visor que gira con la cámara. Se toca:
-     una cara    → vista paralela de frente a esa cara (frente, lateral, planta)
-     una arista  → axonometría a 45° entre las dos caras
+     una cara    → vista paralela de frente a esa cara (frente, lateral, superior)
      un vértice  → axonometría isométrica
    Devuelve la dirección elegida (desde el centro hacia la cámara) con sus
    componentes en -1, 0 o 1; qué hacer con ella lo decide quien la usa.
@@ -12,10 +11,10 @@
 import * as THREE from 'three';
 
 // Rótulos de las caras, en el orden de BoxGeometry: +x, -x, +y, -y, +z, -z.
-const ROTULOS = ['DERECHA', 'IZQUIERDA', 'PLANTA', 'ABAJO', 'FRENTE', 'ATRÁS'];
+const ROTULOS = ['DERECHA', 'IZQUIERDA', 'SUPERIOR', 'ABAJO', 'FRENTE', 'ATRÁS'];
 // Plano de dibujo de cada cara (mismo orden).
 const PLANO_DE_CARA = ['lateral', 'lateral', 'planta', 'planta', 'frente', 'frente'];
-const BORDE = 0.17; // franja de aristas y vértices, en fracción del lado (1)
+const BORDE = 0.17; // franja de los vértices (y aristas), en fracción del lado (1)
 
 function texturaCara(rotulo, marcada) {
     const c = document.createElement('canvas');
@@ -57,7 +56,7 @@ export function crearCuboVista(contenedor, { alElegir, titulo }) {
     const cubo = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), materiales);
     escena.add(cubo);
 
-    // Señal de la zona bajo el puntero (cara, arista o vértice).
+    // Señal de la zona bajo el puntero (cara o vértice).
     const senal = new THREE.Mesh(
         new THREE.BoxGeometry(1, 1, 1),
         new THREE.MeshBasicMaterial({ color: 0x141414, transparent: true, opacity: 0.28, depthTest: false })
@@ -93,7 +92,11 @@ export function crearCuboVista(contenedor, { alElegir, titulo }) {
         if (!hit) return null;
         const p = hit.point;
         const comp = (v) => (Math.abs(v) > 0.5 - BORDE ? Math.sign(v) : 0);
-        return new THREE.Vector3(comp(p.x), comp(p.y), comp(p.z));
+        const z = new THREE.Vector3(comp(p.x), comp(p.y), comp(p.z));
+        // Solo caras y vértices: la franja de una arista cuenta como la cara
+        // tocada.
+        if (Math.abs(z.x) + Math.abs(z.y) + Math.abs(z.z) === 2) return hit.face.normal.clone().round();
+        return z;
     }
 
     function mostrarSenal(z) {
