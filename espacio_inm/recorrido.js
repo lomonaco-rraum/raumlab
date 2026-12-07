@@ -6,8 +6,9 @@
    Se carga después de espacio-inm.js y usa sus globales (THREE, PANOLENS,
    JSZip, pausarVisor/reanudarVisor, ORIENTATION_VECTORS).
 
-   Nada se guarda en el navegador: "Guardar" descarga un .zip con
-   recorrido.json + las imágenes, y "Abrir" lee ese mismo .zip.
+   Nada se guarda en el navegador: "Guardar" descarga un archivo .inm
+   (formato propio; por dentro es un ZIP con recorrido.json + las imágenes)
+   y "Abrir" lee ese mismo archivo.
 
    Los puntos NO son Infospots de Panolens: son sprites propios en la
    escena (no en el panorama) y el toque se detecta a mano proyectando
@@ -765,7 +766,7 @@
     const base = (rec.nombre || 'recorrido').trim()
       .normalize('NFD').replace(/[̀-ͯ]/g, '')
       .replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
-    return (base || 'recorrido') + '.zip';
+    return (base || 'recorrido') + '.inm';
   }
 
   $('rec-guardar').addEventListener('click', async () => {
@@ -806,7 +807,7 @@
       });
       // Las imágenes ya vienen comprimidas (JPG/PNG): recomprimirlas solo
       // tarda más sin achicar el archivo.
-      const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
+      const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE', mimeType: 'application/octet-stream' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = nombreArchivo();

@@ -458,7 +458,7 @@
   <!-- ===================== Modo: Recorrido =====================
        Recorrido virtual: varios panoramas enlazados por puntos (ir a otro
        panorama / información con texto e imagen opcional), ubicados sobre
-       un plano. Se guarda y se abre como .zip (datos + imágenes): nada queda
+       un plano. Se guarda y se abre como archivo .inm (datos + imágenes): nada queda
        en el navegador. Lógica en recorrido.js. -->
   <section id="mode-recorrido" class="mode-content tool-main">
 
@@ -474,7 +474,7 @@
           <button type="button" class="btn-text" id="rec-abrir">Abrir</button>
           <button type="button" class="btn-text" id="rec-guardar" disabled>Guardar</button>
         </div>
-        <input type="file" id="rec-abrir-input" accept=".zip,application/zip" style="display:none;">
+        <input type="file" id="rec-abrir-input" accept=".inm,application/octet-stream,application/zip" style="display:none;">
         <div class="status" id="status-recorrido"></div>
       </div>
 
@@ -726,7 +726,7 @@
 
           <h3>Guardar y compartir</h3>
           <p>
-            <strong>Guardar</strong> descarga un archivo <code>.zip</code> con
+            <strong>Guardar</strong> descarga un archivo <code>.inm</code> (el formato propio de espacio_INM) con
             todas las imágenes y los datos del recorrido. Nada queda guardado
             en el navegador: si cerrás o recargás la página sin guardar, el
             recorrido se pierde. Para seguir trabajando, o para que otra
