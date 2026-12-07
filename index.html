@@ -5,13 +5,21 @@
     <!-- La página principal vive en /raumlab/: esta solo redirige. Le dice a
          Google cuál es la dirección buena (canonical) para que no la tome
          a ella, que está vacía. -->
-    <meta http-equiv="refresh" content="0; url=raumlab/index.html">
     <title>raumlab | Laboratorio de recursos digitales</title>
     <meta name="google-site-verification" content="lRTOsuygLLSxiOrasnzDQPo3sGYpu30BXTsKWPV-Sfg">
     <meta name="description" content="Laboratorio de investigación transdisciplinar sobre el espacio: herramientas de relevamiento, proyección virtual y visualización en Realidad Aumentada.">
     <link rel="canonical" href="https://raumlab.org/raumlab/">
+    <!-- Mismo fondo que el sitio: el instante de la redirección no se ve
+         como un destello blanco. -->
+    <meta name="color-scheme" content="dark">
+    <style>html, body { margin: 0; background: #141414; color: #141414; }</style>
+    <!-- Redirección inmediata (antes de pintar nada), conservando un posible
+         #ancla, p. ej. raumlab.org/#recursos. -->
+    <script>location.replace('raumlab/' + location.search + location.hash);</script>
+    <!-- Por si el navegador no ejecuta JavaScript. -->
+    <meta http-equiv="refresh" content="0; url=raumlab/">
 </head>
 <body>
-    <p><a href="raumlab/index.html">Continuar a raumlab</a></p>
+    <p><a href="raumlab/">Continuar a raumlab</a></p>
 </body>
 </html>
