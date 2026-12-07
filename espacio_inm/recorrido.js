@@ -532,7 +532,7 @@
       mini.hidden = !(modo === 'recorrer' && rec.plano && rec.panoramas.some(p => p.plano));
       if (editable) {
         $('rec-plano-quitar').disabled = !rec.plano;
-        $('rec-plano-cargar').textContent = rec.plano ? 'Cambiar plano' : 'Cargar plano';
+        $('rec-plano-cargar').textContent = rec.plano ? 'Cambiar' : 'Cargar';
       } else {
         $('rec-bloque-plano').hidden = !rec.plano;
       }

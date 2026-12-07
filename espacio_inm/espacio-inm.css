@@ -902,7 +902,9 @@ html, body.rc-body {
    Columna izquierda: proyecto arriba, lista de panoramas (la única parte
    que crece y scrollea sola) y plano abajo — así el riel entra en el alto
    disponible sin scroll de página. */
-.rec-izq { gap: 18px; }
+/* padding-bottom: deja el bloque del plano lejos de "Volver" (fijo abajo a
+   la izquierda). En celular se anula con la regla de .rail-izquierdo. */
+.rec-izq { gap: 18px; padding-bottom: 56px; }
 .rec-bloque { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .rec-bloque .settings-heading { margin: 0; }
 .rec-bloque-lista { flex: 1; }

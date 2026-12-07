@@ -973,6 +973,10 @@ wireBackgroundPicker(document.getElementById('bg-picker-ver'), url => {
   refreshViewerPanorama();
 });
 
+document.getElementById('ver-abrir-panorama').addEventListener('click', () => {
+  document.getElementById('viewer-input').click();
+});
+
 document.getElementById('viewer-input').addEventListener('change', async e => {
   const file = e.target.files && e.target.files[0];
   if (!file) return;
