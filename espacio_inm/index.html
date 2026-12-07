@@ -392,15 +392,18 @@
   <section id="mode-ver" class="mode-content tool-main">
 
     <!-- Columna izquierda: carga -->
-    <div class="rail-izquierdo">
+    <!-- Misma estructura (rec-izq / rec-bloque) que Visualizar → Recorrido,
+         así el visor queda en el mismo lugar también en celular. -->
+    <div class="rail-izquierdo rec-izq">
       <div class="orient-buttons sub-selector" data-sub-de="mode-ver">
         <button type="button" class="orient-btn active" data-sub="panorama">Panorama</button>
         <button type="button" class="orient-btn" data-sub="recorrido">Recorrido</button>
       </div>
-      <!-- Mismo formato que "Abrir recorrido (.INM)" de Visualizar → Recorrido. -->
-      <button type="button" class="btn-text btn-full" id="ver-abrir-panorama">Abrir panorama (.JPG / .PNG)</button>
-      <input type="file" id="viewer-input" accept="image/*" style="display:none;">
-      <div class="status" id="status-viewer"></div>
+      <div class="rec-bloque">
+        <button type="button" class="btn-text btn-full" id="ver-abrir-panorama">Abrir panorama (.JPG / .PNG)</button>
+        <input type="file" id="viewer-input" accept="image/*" style="display:none;">
+        <div class="status" id="status-viewer"></div>
+      </div>
     </div>
 
     <!-- Columna central -->

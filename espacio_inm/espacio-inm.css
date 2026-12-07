@@ -716,6 +716,12 @@ html, body.rc-body {
   margin: 0 auto;
 }
 
+/* La barra de controles de Panolens sumaba ~40px "invisibles" al panel del
+   visor y lo corría hacia arriba al centrarlo; overflow: hidden lo evita
+   (mismo criterio que .rec-visor), así Visualizar → Panorama y → Recorrido
+   quedan a la misma altura. */
+#viewer-solo { overflow: hidden; }
+
 #viewer, #viewer-eqr, #viewer-solo, #viewer-coleccion {
   width: 100%;
   aspect-ratio: 16 / 9;
