@@ -148,10 +148,128 @@
     'Enviar': 'Send'
   };
 
+  /* Portugués (de Brasil). Mismas claves que EN. */
+  const PT = {
+    /* ---------- Comunes ---------- */
+    'Abrir menú': 'Abrir menu',
+    'Recursos': 'Recursos',
+    'Investigación': 'Pesquisa',
+    'Educación': 'Educação',
+    'Soporte': 'Suporte',
+    'Materiales didácticos': 'Materiais didáticos',
+    'Contacto': 'Contato',
+    'VOLVER': 'VOLTAR',
+    '@raum.lab en Instagram': '@raum.lab no Instagram',
+    'Buscar en raumlab': 'Buscar no raumlab',
+    'Buscar módulos, páginas...': 'Buscar módulos, páginas...',
+    'Sin resultados.': 'Nenhum resultado.',
+    'Abrir': 'Abrir',
+    'Próximamente': 'Em breve',
+
+    /* Pestañas de los módulos */
+    'Crear': 'Criar',
+    'Visualizar': 'Visualizar',
+    'Visualizador': 'Visualizador',
+    'Galería': 'Galeria',
+    'Tutoriales': 'Tutoriais',
+    'Proyectos': 'Projetos',
+    'Registro': 'Registro',
+    'Fotoplano': 'Fotoplano',
+    'Fotomosaico': 'Fotomosaico',
+    'Adaptativo': 'Adaptativo',
+    'Mapa de cubos': 'Mapa de cubos',
+    'Equirrectangular': 'Equirretangular',
+    'Espacial': 'Espacial',
+
+    /* ---------- Portada ---------- */
+    'raumlab | Laboratorio de recursos digitales': 'raumlab | Laboratório de recursos digitais',
+    'Laboratorio experimental de investigación y desarrollo transdisciplinar':
+      'Laboratório experimental de pesquisa e desenvolvimento transdisciplinar',
+    'RaumLab es producto de investigaciones científico-artísticas en torno al concepto de espacio y su representación. Se trata de una plataforma de recursos digitales que permiten la expansión del campo de la expresión gráfica convencional y la apertura a otros modos de pensar y habitar el espacio contemporáneo.':
+      'RaumLab é fruto de pesquisas científico-artísticas em torno do conceito de espaço e de sua representação. Trata-se de uma plataforma de recursos digitais que permitem a expansão do campo da expressão gráfica convencional e a abertura a outros modos de pensar e habitar o espaço contemporâneo.',
+    'RaumLab cuenta con instrucción y capacitación para instituciones educativas y artísticas, y una sección de soporte y colaboración para proyectos de investigación.':
+      'RaumLab oferece instrução e capacitação para instituições educacionais e artísticas, e uma seção de suporte e colaboração para projetos de pesquisa.',
+
+    /* Tarjetas de los módulos */
+    'Espacio para la creación de proyectos curatoriales.': 'Espaço para a criação de projetos curatoriais.',
+    'Módulo pensado para el desarrollo y difusión de proyectos artísticos y educativos. Diseño de escenas virtuales a partir de imágenes, videos y modelos tridimensionales. Confección de fichas técnicas de atributos del proyecto y de sus componentes. Visualización en la web y experiencia inmersiva mediante RA en los dispositivos móviles.':
+      'Módulo pensado para o desenvolvimento e a difusão de projetos artísticos e educacionais. Criação de cenas virtuais a partir de imagens, vídeos e modelos tridimensionais. Elaboração de fichas técnicas com os atributos do projeto e de seus componentes. Visualização na web e experiência imersiva com RA em dispositivos móveis.',
+    'Creación y visualización de imágenes inmersivas.': 'Criação e visualização de imagens imersivas.',
+    'Confección de proyecciones equirectangulares a partir de mapa de cubos y obtención de proyecciones planas convencionales a partir de imágenes esféricas. Edición de entornos mediante fotomontajes digitales, permite la combinación y fusión de la fotografía y el dibujo analógico y digital. Armado de recorridos virtuales que enlazan varias imágenes esféricas, con puntos de información y plano de ubicación, para compartir como visita. En soportes móviles, cuenta con visualización inmersiva RA.':
+      'Elaboração de projeções equirretangulares a partir de mapas de cubos e obtenção de projeções planas convencionais a partir de imagens esféricas. Edição de ambientes por meio de fotomontagens digitais, permitindo a combinação e a fusão da fotografia com o desenho analógico e digital. Montagem de percursos virtuais que conectam várias imagens esféricas, com pontos de informação e planta de localização, para compartilhar como visita. Em dispositivos móveis, oferece visualização imersiva em RA.',
+    'Módulo para la rectificación de imágenes.': 'Módulo para a retificação de imagens.',
+    'Confección de fotoplanos y fotomosaicos orientados al relevamiento del patrimonio cultural y el registro de obras artísticas bidimensionales. Corrección de la deformación geométrica de las imágenes mediante métodos analítico, geométrico y adaptativo.':
+      'Elaboração de fotoplanos e fotomosaicos voltados ao levantamento do patrimônio cultural e ao registro de obras artísticas bidimensionais. Correção da deformação geométrica das imagens por meio de métodos analítico, geométrico e adaptativo.',
+    'Dibujo inmersivo.': 'Desenho imersivo.',
+    'Dibujo sobre plantillas de mapa de cubos y equirrectangular, y dibujo espacial en tres dimensiones.':
+      'Desenho sobre modelos de mapa de cubos e equirretangular, e desenho espacial em três dimensões.',
+    'Abrir in_SITE': 'Abrir in_SITE',
+    'Abrir espacio_INM': 'Abrir espacio_INM',
+    'Abrir trans_FORMA': 'Abrir trans_FORMA',
+    'Abrir estereo_GRAF': 'Abrir estereo_GRAF',
+
+    /* Investigación */
+    'Docente, investigadora y artista visual.': 'Docente, pesquisadora e artista visual.',
+    'Directora y fundadora del laboratorio transdisciplinar raumlab.org': 'Diretora e fundadora do laboratório transdisciplinar raumlab.org',
+    'Ver más': 'Ver mais',
+    'Docente de Representación gráfica (FCEIA), Geometría descriptiva (FAPyD) y Metodologías y técnicas de documentación del patrimonio en la Diplomatura en Gestión y Preservación del Patrimonio Arquitectónico y Territorial (FAPyD) en la Universidad Nacional de Rosario.':
+      'Docente de Representação Gráfica (FCEIA), Geometria Descritiva (FAPyD) e Metodologias e Técnicas de Documentação do Patrimônio no Curso de Especialização em Gestão e Preservação do Patrimônio Arquitetônico e Territorial (FAPyD) da Universidade Nacional de Rosário.',
+    'Desde el 2014 se ha capacitado en torno al relevamiento y documentación del patrimonio cultural en el departamento Modelli de la Universitá degli Studi di Salerno y en la Universitá degli Studi di Napoli Federico II, Italia. En el marco de las capacitaciones científico-técnicas, en 2017 ha participado del Proyecto de investigación “Ensayos de restitución fotogramétrica de bajo coste mediante fotografía digital; aplicadas al levantamiento de obras de Chillida y Oteiza.”':
+      'Desde 2014 se capacitou em levantamento e documentação do patrimônio cultural no departamento Modelli da Università degli Studi di Salerno e na Università degli Studi di Napoli Federico II, Itália. No âmbito dessas capacitações científico-técnicas, em 2017 participou do projeto de pesquisa “Ensaios de restituição fotogramétrica de baixo custo por meio de fotografia digital, aplicados ao levantamento de obras de Chillida e Oteiza.”',
+    'Desde el 2012 ha formado parte de proyectos de investigación en torno al relevamiento del patrimonio industrial radicados en el Laboratorio de relevamientos digitales de la FAPyD, acreditados y financiados por organismos oficiales.':
+      'Desde 2012 integra projetos de pesquisa sobre o levantamento do patrimônio industrial sediados no Laboratório de Levantamentos Digitais da FAPyD, credenciados e financiados por órgãos oficiais.',
+    'Becaria del Consejo Interuniversitario Nacional (2019), con el proyecto Relevamiento y documentación de bienes culturales, en la Facultad de Arquitectura, Planeamiento y Diseño, de la Universidad Nacional de Rosario.':
+      'Bolsista do Conselho Interuniversitário Nacional (2019), com o projeto Levantamento e Documentação de Bens Culturais, na Faculdade de Arquitetura, Planejamento e Design da Universidade Nacional de Rosário.',
+    'Autora de artículos en actas de congresos nacionales e internacionales (Egrafía Argentina y L’Unione Italiana del Disegno), y revistas académicas periódicas de la FAPyD (A&P) abordando investigaciones y propuestas científicas en torno a la representación.':
+      'Autora de artigos em anais de congressos nacionais e internacionais (Egrafía Argentina e L’Unione Italiana del Disegno) e em periódicos acadêmicos da FAPyD (A&P), abordando pesquisas e propostas científicas sobre a representação.',
+    'En 2024 participó del programa de arte, ciencia y tecnología de Espacio Lab con el desarrollo de la instalación audiovisual "Entre la posibilidad e imposibilidad; construcción de espacios híbridos", en el marco de la muestra colectiva Experimental "Indeterminaciones" (13ª edición).':
+      'Em 2024 participou do programa de arte, ciência e tecnologia do Espacio Lab com o desenvolvimento da instalação audiovisual "Entre la posibilidad e imposibilidad; construcción de espacios híbridos" (Entre a possibilidade e a impossibilidade: construção de espaços híbridos), no âmbito da exposição coletiva Experimental "Indeterminaciones" (13ª edição).',
+    'En 2025 expuso en la muestra "Lo conocido a medias | PALA25" en el marco del Programa de Artistas de LAVA, con curaduría de Belén Pacheco y Renzo Pignoni, con la propuesta instalativa "La evidencia del vacío".':
+      'Em 2025 expôs na mostra "Lo conocido a medias | PALA25", no âmbito do Programa de Artistas do LAVA, com curadoria de Belén Pacheco e Renzo Pignoni, com a proposta de instalação "La evidencia del vacío" (A evidência do vazio).',
+    'Conocer más': 'Saiba mais',
+    'Entiende su producción artística como dispositivos experimentales que articulan arte, ciencia y filosofía. Mediante propuestas instalativas de intervenciones híbridas configura experiencias en torno a la pregunta ontológica sobre el espacio.':
+      'Entende sua produção artística como dispositivos experimentais que articulam arte, ciência e filosofia. Por meio de instalações de intervenções híbridas, configura experiências em torno da pergunta ontológica sobre o espaço.',
+    'Explorar': 'Explorar',
+    'Explorar el perfil en Academia.edu (se abre en una pestaña nueva)': 'Explorar o perfil no Academia.edu (abre em uma nova aba)',
+
+    /* Educación */
+    'Espacio de instrucción y soporte.': 'Espaço de instrução e suporte.',
+    'El laboratorio raumlab ofrece capacitación para instituciones educativas y culturales, y una sección de colaboración para proyectos de investigación enmarcados en convocatorias públicas. Disponibiliza para contextos educativos recursos teórico-prácticos en torno a la expresión y representación gráfica y el relevamiento no convencional de bienes culturales.':
+      'O laboratório raumlab oferece capacitação para instituições educacionais e culturais, e uma seção de colaboração para projetos de pesquisa vinculados a editais públicos. Disponibiliza, para contextos educacionais, recursos teórico-práticos sobre expressão e representação gráfica e o levantamento não convencional de bens culturais.',
+    'Cursos, capacitaciones y colaboración.': 'Cursos, capacitações e colaboração.',
+    'Solicite cursos, soporte o seguimiento para propuestas o proyectos radicados en entidades educativas y/o culturales.':
+      'Solicite cursos, suporte ou acompanhamento para propostas ou projetos sediados em instituições educacionais e/ou culturais.',
+    'Solicitar': 'Solicitar',
+    'Material de apoyo teórico-práctico en torno a la expresión y representación gráfica y el relevamiento no convencional de bienes culturales. En preparación.':
+      'Material de apoio teórico-prático sobre expressão e representação gráfica e o levantamento não convencional de bens culturais. Em preparação.',
+
+    /* Formulario "Solicitar soporte" (el correo que arma sigue en español) */
+    'Solicitar soporte': 'Solicitar suporte',
+    'Nombre y apellido del solicitante': 'Nome completo do solicitante',
+    'Correo de contacto': 'E-mail de contato',
+    'Entidad educativa/cultural': 'Instituição educacional/cultural',
+    'Objeto': 'Objetivo',
+    'Capacitación': 'Capacitação',
+    'Colaboración': 'Colaboração',
+    'Asesoría': 'Assessoria',
+    'Otro': 'Outro',
+    'Contexto/marco': 'Contexto/âmbito',
+    'Educativo': 'Educacional',
+    'Artístico-cultural': 'Artístico-cultural',
+    'Código del proyecto': 'Código do projeto',
+    '¿Beneficiaria/o de becas?': 'Bolsista?',
+    'Sí': 'Sim',
+    'No': 'Não',
+    'Descripción': 'Descrição',
+    'Propuesta, marco, objetivos, estado del proyecto, etc.': 'Proposta, âmbito, objetivos, estado do projeto etc.',
+    'Cancelar': 'Cancelar',
+    'Enviar': 'Enviar'
+  };
+
   /* ---------- Idiomas disponibles ----------
-     Para sumar uno (p. ej. portugués): escribir su diccionario como el de
-     EN y agregarlo acá. El menú lo muestra solo cuando existe. */
-  const TRADUCCIONES = { en: EN };
+     Para sumar uno: escribir su diccionario como el de EN y agregarlo acá.
+     El menú lo muestra solo cuando existe. */
+  const TRADUCCIONES = { en: EN, pt: PT };
   const NOMBRES = { es: 'Español', en: 'English', pt: 'Português' };
   const IDIOMAS = ['es'].concat(Object.keys(TRADUCCIONES));
 
