@@ -1,14 +1,18 @@
-/* ================= Idioma (ES / EN) =================
-   El sitio está escrito en español; este archivo traduce al inglés sin
-   duplicar páginas. Funciona por texto: cada texto visible (y algunos
-   atributos: title, aria-label, placeholder) se busca en el diccionario EN
-   de abajo, usando el texto en español como clave (con los espacios
-   normalizados). Si un texto no está en el diccionario, queda en español:
-   si se cambia un texto en el HTML, hay que actualizar también su clave acá.
+/* ================= Idiomas =================
+   El sitio está escrito en español; este archivo lo traduce sin duplicar
+   páginas. Funciona por texto: cada texto visible (y algunos atributos:
+   title, aria-label, placeholder) se busca en el diccionario del idioma
+   elegido (EN abajo), usando el texto en español como clave (con los
+   espacios normalizados). Si un texto no está en el diccionario, queda en
+   español: si se cambia un texto en el HTML, hay que actualizar también su
+   clave acá, en cada idioma.
+
+   El botón del encabezado (ES / EN) despliega un menú con los idiomas
+   disponibles (ver TRADUCCIONES más abajo).
 
    El idioma elegido NO se guarda en el navegador (criterio del sitio): viaja
    en la dirección, ?lang=en, y se agrega a los links internos al navegar.
-   Sin ?lang=en la página arranca en español.
+   Sin ?lang= la página arranca en español.
 
    Por etapas: en la portada se traduce todo (<body data-idioma-todo>); en
    los módulos, por ahora, solo las ZONAS de abajo (encabezado, menú,
@@ -144,44 +148,54 @@
     'Enviar': 'Send'
   };
 
-  const TITULO_BOTON = { es: 'Idioma: español — tocá para ver en inglés', en: 'Language: English — tap for Spanish' };
+  /* ---------- Idiomas disponibles ----------
+     Para sumar uno (p. ej. portugués): escribir su diccionario como el de
+     EN y agregarlo acá. El menú lo muestra solo cuando existe. */
+  const TRADUCCIONES = { en: EN };
+  const NOMBRES = { es: 'Español', en: 'English', pt: 'Português' };
+  const IDIOMAS = ['es'].concat(Object.keys(TRADUCCIONES));
 
   /* ---------- Estado ---------- */
   const params = new URLSearchParams(location.search);
-  let idioma = params.get('lang') === 'en' ? 'en' : 'es';
+  let idioma = TRADUCCIONES[params.get('lang')] ? params.get('lang') : 'es';
   const todo = document.body && document.body.hasAttribute('data-idioma-todo');
   const traducidos = new Set();   // nodos de texto cambiados (para volver al español)
   const atributosCambiados = [];  // [elemento, atributo, original]
+  const tiene = (d, k) => Object.prototype.hasOwnProperty.call(d, k);
 
   const normal = s => s.replace(/\s+/g, ' ').trim();
 
   function enZona(nodo) {
     if (todo) return true;
     const el = nodo.nodeType === 1 ? nodo : nodo.parentElement;
+    if (el && el.closest('.rl-idioma-menu')) return false;
     return !!(el && el.closest(ZONAS));
   }
 
   function traducirTexto(nodo) {
-    if (nodo.__es !== undefined) return;
+    const d = TRADUCCIONES[idioma];
+    if (!d || nodo.__es !== undefined) return;
+    if (nodo.parentElement && nodo.parentElement.closest('.rl-idioma-menu')) return;
     const clave = normal(nodo.nodeValue);
-    if (!clave || !Object.prototype.hasOwnProperty.call(EN, clave)) return;
+    if (!clave || !tiene(d, clave)) return;
     const original = nodo.nodeValue;
     const inicio = original.match(/^\s*/)[0];
     const fin = original.match(/\s*$/)[0];
     nodo.__es = original;
-    nodo.nodeValue = inicio + EN[clave] + fin;
+    nodo.nodeValue = nodo.__puesto = inicio + d[clave] + fin;
     traducidos.add(nodo);
   }
 
   function traducirAtributos(el) {
+    const d = TRADUCCIONES[idioma];
+    if (!d) return;
     ATRIBUTOS.forEach(a => {
       const v = el.getAttribute(a);
-      if (v === null) return;
+      if (v === null || el['__es_' + a] !== undefined) return;
       const clave = normal(v);
-      if (!Object.prototype.hasOwnProperty.call(EN, clave)) return;
-      if (el['__es_' + a] !== undefined) return;
+      if (!tiene(d, clave)) return;
       el['__es_' + a] = v;
-      el.setAttribute(a, EN[clave]);
+      el.setAttribute(a, d[clave]);
       atributosCambiados.push([el, a, v]);
     });
   }
@@ -206,7 +220,7 @@
   }
 
   function volverAlEspanol() {
-    traducidos.forEach(n => { n.nodeValue = n.__es; delete n.__es; });
+    traducidos.forEach(n => { n.nodeValue = n.__es; delete n.__es; delete n.__puesto; });
     traducidos.clear();
     atributosCambiados.forEach(([el, a, v]) => { el.setAttribute(a, v); delete el['__es_' + a]; });
     atributosCambiados.length = 0;
@@ -216,13 +230,12 @@
   // " — " (p. ej. "Proyectos — in_SITE").
   let tituloEs = null;
   function traducirTitulo() {
-    if (idioma === 'en' && tituloEs === null) {
-      const clave = normal(document.title);
-      const en = EN[clave] || clave.split(' — ').map(p => EN[p] || p).join(' — ');
-      if (en !== clave) { tituloEs = document.title; document.title = en; }
-    } else if (idioma === 'es' && tituloEs !== null) {
-      document.title = tituloEs; tituloEs = null;
-    }
+    if (tituloEs !== null) { document.title = tituloEs; tituloEs = null; }
+    const d = TRADUCCIONES[idioma];
+    if (!d) return;
+    const clave = normal(document.title);
+    const t = d[clave] || clave.split(' — ').map(p => d[p] || p).join(' — ');
+    if (t !== clave) { tituloEs = document.title; document.title = t; }
   }
 
   /* ---------- Links: el idioma viaja en la dirección ---------- */
@@ -231,7 +244,7 @@
     let url;
     try { url = new URL(href, location.href); } catch (e) { return href; }
     if (url.origin !== location.origin) return href;
-    if (idioma === 'en') url.searchParams.set('lang', 'en');
+    if (idioma !== 'es') url.searchParams.set('lang', idioma);
     else url.searchParams.delete('lang');
     // Devuelve la ruta relativa al sitio (mismo origen).
     return url.pathname + url.search + url.hash;
@@ -246,59 +259,151 @@
 
   function actualizarDireccion() {
     const url = new URL(location.href);
-    if (idioma === 'en') url.searchParams.set('lang', 'en');
+    if (idioma !== 'es') url.searchParams.set('lang', idioma);
     else url.searchParams.delete('lang');
     history.replaceState(history.state, '', url.pathname + url.search + url.hash);
   }
 
-  /* ---------- Botón ES / EN ---------- */
+  /* ---------- Menú desplegable de idiomas ----------
+     El botón muestra el idioma actual con una flechita; al tocarlo se
+     despliega la lista con los nombres de cada idioma en su propia lengua.
+     Sin caja: solo el fondo de la página, para tapar lo que haya debajo. */
+  const estilo = document.createElement('style');
+  estilo.textContent =
+    '.lang-pill,.rc-lang-pill{cursor:pointer;display:inline-flex;align-items:center;gap:5px}' +
+    '.rl-idioma-flecha{width:8px;height:8px;opacity:.7;transition:transform .15s}' +
+    '[aria-expanded="true"] .rl-idioma-flecha{transform:rotate(180deg)}' +
+    '.rl-idioma-menu{position:fixed;z-index:10000;margin:0;padding:4px 0;list-style:none;background:var(--bg-navy,#141414)}' +
+    '.rl-idioma-menu[hidden]{display:none}' +
+    '.rl-idioma-menu button{display:block;width:100%;background:none;border:none;color:var(--text-color,#fff);' +
+      'font-family:var(--font-geist,sans-serif);font-size:.75rem;letter-spacing:.06em;text-align:right;' +
+      'padding:7px 10px;cursor:pointer;opacity:.55;white-space:nowrap}' +
+    '.rl-idioma-menu button:hover,.rl-idioma-menu button:focus-visible,.rl-idioma-menu button[aria-current="true"]{opacity:1}' +
+    // Sin recuadro de foco (criterio: nada de cajas); con teclado, subrayado.
+    '.rl-idioma-menu button:focus{outline:none}' +
+    '.rl-idioma-menu button:focus-visible{text-decoration:underline;text-underline-offset:3px}';
+  document.head.appendChild(estilo);
+
+  const FLECHA = '<svg class="rl-idioma-flecha" viewBox="0 0 10 10" aria-hidden="true"><polyline points="1.5,3.5 5,7 8.5,3.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
+
+  const menu = document.createElement('ul');
+  menu.className = 'rl-idioma-menu';
+  menu.id = 'rl-idioma-menu';
+  menu.hidden = true;
+  IDIOMAS.forEach(c => {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.lang = c;
+    b.dataset.idioma = c;
+    b.textContent = NOMBRES[c] || c.toUpperCase();
+    li.appendChild(b);
+    menu.appendChild(li);
+  });
+  document.body.appendChild(menu);
+  let botonAbierto = null;
+
+  function ubicarMenu(boton) {
+    const r = boton.getBoundingClientRect();
+    menu.style.top = (r.bottom + 4) + 'px';
+    menu.style.right = Math.max(8, document.documentElement.clientWidth - r.right) + 'px';
+  }
+
+  function abrirMenu(boton) {
+    ubicarMenu(boton);
+    menu.hidden = false;
+    botonAbierto = boton;
+    boton.setAttribute('aria-expanded', 'true');
+  }
+
+  function cerrarMenu(devolverFoco) {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    if (botonAbierto) {
+      botonAbierto.setAttribute('aria-expanded', 'false');
+      if (devolverFoco) botonAbierto.focus({ preventScroll: true });
+    }
+    botonAbierto = null;
+  }
+
   function pintarBotones() {
     document.querySelectorAll('.lang-pill, .rc-lang-pill').forEach(b => {
-      b.textContent = idioma.toUpperCase();
-      b.title = TITULO_BOTON[idioma];
-      b.setAttribute('aria-label', TITULO_BOTON[idioma]);
-      b.style.cursor = 'pointer';
+      b.innerHTML = idioma.toUpperCase() + FLECHA;
+      b.title = 'Idioma / Language';
+      b.setAttribute('aria-label', 'Idioma / Language: ' + NOMBRES[idioma]);
+      b.setAttribute('aria-haspopup', 'true');
+      b.setAttribute('aria-controls', 'rl-idioma-menu');
+      if (!b.hasAttribute('aria-expanded')) b.setAttribute('aria-expanded', 'false');
+    });
+    menu.querySelectorAll('button').forEach(b => {
+      b.setAttribute('aria-current', b.dataset.idioma === idioma ? 'true' : 'false');
     });
   }
 
-  function aplicar() {
-    document.documentElement.lang = idioma;
-    if (idioma === 'en') traducirArbol(document.body);
-    else volverAlEspanol();
-    traducirTitulo();
-    pintarBotones();
-  }
-
-  function cambiar(nuevo) {
-    if (nuevo === idioma) return;
-    idioma = nuevo;
-    aplicar();
-    actualizarDireccion();
-  }
-
   document.addEventListener('click', e => {
-    const b = e.target.closest && e.target.closest('.lang-pill, .rc-lang-pill');
-    if (b) cambiar(idioma === 'es' ? 'en' : 'es');
+    if (!e.target.closest) return;
+    const opcion = e.target.closest('.rl-idioma-menu button');
+    if (opcion) { cerrarMenu(true); cambiar(opcion.dataset.idioma); return; }
+    const b = e.target.closest('.lang-pill, .rc-lang-pill');
+    if (b) { menu.hidden ? abrirMenu(b) : cerrarMenu(false); return; }
+    cerrarMenu(false);
   });
+  document.addEventListener('keydown', e => {
+    if (menu.hidden) return;
+    if (e.key === 'Escape') { cerrarMenu(true); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const ops = [...menu.querySelectorAll('button')];
+      const i = ops.indexOf(document.activeElement);
+      const j = (i + (e.key === 'ArrowDown' ? 1 : -1) + ops.length) % ops.length;
+      ops[j].focus();
+    }
+  });
+  // Si la ventana cambia de tamaño o se desplaza, el menú sigue al botón.
+  const reubicar = () => { if (botonAbierto) ubicarMenu(botonAbierto); };
+  window.addEventListener('resize', reubicar);
+  window.addEventListener('scroll', reubicar, true);
 
-  // Contenido que aparece después (JS de cada módulo, buscador)
-  new MutationObserver(cambios => {
-    if (idioma !== 'en') return;
+  /* ---------- Aplicar ---------- */
+  // Contenido que aparece después (JS de cada módulo, buscador). Los cambios
+  // que hace este mismo archivo se descartan con takeRecords().
+  const observador = new MutationObserver(cambios => {
+    if (idioma === 'es') return;
     cambios.forEach(c => {
       if (c.type === 'characterData') {
-        // Un texto que el propio JS cambió: se vuelve a evaluar.
-        if (c.target.__es !== undefined && c.target.nodeValue !== c.oldValue) {
-          delete c.target.__es;
-          traducidos.delete(c.target);
-          if (enZona(c.target)) traducirTexto(c.target);
+        // Un texto traducido que el propio JS del módulo cambió después:
+        // se olvida el original y se vuelve a evaluar.
+        const n = c.target;
+        if (n.__es !== undefined && n.nodeValue !== n.__puesto) {
+          delete n.__es; delete n.__puesto;
+          traducidos.delete(n);
+          if (enZona(n)) traducirTexto(n);
         }
       } else {
         c.addedNodes.forEach(traducirArbol);
       }
     });
-  }).observe(document.body, { childList: true, subtree: true, characterData: true, characterDataOldValue: true });
+    observador.takeRecords();
+  });
+
+  function aplicar() {
+    document.documentElement.lang = idioma;
+    volverAlEspanol();
+    if (idioma !== 'es') traducirArbol(document.body);
+    traducirTitulo();
+    pintarBotones();
+    observador.takeRecords();
+  }
+
+  function cambiar(nuevo) {
+    if (nuevo === idioma || IDIOMAS.indexOf(nuevo) === -1) return;
+    idioma = nuevo;
+    aplicar();
+    actualizarDireccion();
+  }
 
   aplicar();
+  observador.observe(document.body, { childList: true, subtree: true, characterData: true });
 
   // Para otros scripts del sitio (p. ej. el buscador, que navega con
   // location.href en vez de un link).
