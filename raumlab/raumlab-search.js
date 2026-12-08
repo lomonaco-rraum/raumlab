@@ -153,7 +153,9 @@
         }
 
         function ir(item) {
-            location.href = resolverUrl(item);
+            // Si la página está en inglés (?lang=en), el idioma viaja al destino.
+            const url = resolverUrl(item);
+            location.href = window.raumlabIdioma ? window.raumlabIdioma.url(url) : url;
         }
 
         function actualizarActivo() {
